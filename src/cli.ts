@@ -1,9 +1,12 @@
-import { writeFileSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { renderToBuffer } from "@react-docx/core";
 import { convertDocx, formatDiagnostic } from "./convert.ts";
 import { DocumentError, formatDocumentError, loadTree } from "./load.ts";
+import { documentModule, openDocument } from "./open.ts";
+import { showInPane } from "./pane.ts";
+import { livePanes, panesDirectory } from "./registry.ts";
 import { servePreview } from "./serve.ts";
 
 const USAGE = `usage:
@@ -12,9 +15,31 @@ const USAGE = `usage:
   rex-docx serve FILE [--port N] [--out PATH]
                                          preview FILE (.docx, converted first, or .tsx) live on 127.0.0.1,
                                          writing the document on every change; print the URL
+  rex-docx open FILE [-b BLOCK]          show FILE in a Rex pane: focus the pane already showing it, or
+                                         split one beside BLOCK (default $REX_BLOCK); print its block
+  rex-docx ls                            list the open document panes: block, file, output, URL
+  rex-docx pane FILE                     what an open pane runs: serve FILE and show it in Ladybird here
   rex-docx --help                        print this help`;
 
 class UsageError extends Error {}
+
+type OptionName = "out" | "port" | "block";
+
+/** The options each command takes; any other given to it is a usage error. */
+const COMMAND_OPTIONS = {
+  convert: [],
+  render: ["out"],
+  serve: ["out", "port"],
+  open: ["block"],
+  ls: [],
+  pane: [],
+} as const satisfies Record<string, readonly OptionName[]>;
+
+type Command = keyof typeof COMMAND_OPTIONS;
+
+function isCommand(name: string): name is Command {
+  return Object.hasOwn(COMMAND_OPTIONS, name);
+}
 
 export function outputPath(tsx: string): string {
   return join(dirname(tsx), `${basename(tsx, extname(tsx))}.edited.docx`);
@@ -39,9 +64,38 @@ async function render(tsx: string, out: string | undefined): Promise<void> {
   console.log(path);
 }
 
+/** The module to serve for FILE: a .docx is converted first, or resumed. */
+function servedModule(file: string): string {
+  return extname(file).toLowerCase() === ".docx" ? moduleOf(file) : file;
+}
+
 async function serve(file: string, port: number, out: string | undefined): Promise<void> {
-  const tsx = extname(file).toLowerCase() === ".docx" ? moduleOf(file) : file;
+  const tsx = servedModule(file);
   console.log(await servePreview({ tsx, out: out ?? outputPath(tsx), title: basename(file), port }));
+}
+
+async function pane(file: string): Promise<never> {
+  const tsx = realpathSync(servedModule(file));
+  const out = outputPath(tsx);
+  const url = await servePreview({ tsx, out, title: basename(file), port: 0 });
+  const document = { file: realpathSync(file), tsx: documentModule(file), out, url };
+  // The server keeps this process alive, so the pane ends it once Ladybird has exited or failed to start.
+  const status = await showInPane({ document, panes: panesDirectory() }).catch((error: unknown) => {
+    console.error(`rex-docx: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  });
+  process.exit(status);
+}
+
+async function open(file: string, block: string | undefined): Promise<void> {
+  const anchor = { session: process.env.REX_SESSION, block: block ?? process.env.REX_BLOCK };
+  console.log(await openDocument({ file, panes: panesDirectory(), anchor }));
+}
+
+function ls(): void {
+  for (const pane of livePanes(panesDirectory())) {
+    console.log([pane.rex?.block ?? "-", pane.file, pane.out, pane.url].join("\t"));
+  }
 }
 
 function portNumber(text: string | undefined): number {
@@ -62,24 +116,43 @@ async function run(args: readonly string[]): Promise<void> {
   const { values, positionals } = parseArgs({
     args: [...args],
     allowPositionals: true,
-    options: { out: { type: "string" }, port: { type: "string" }, help: { type: "boolean", short: "h" } },
+    options: {
+      out: { type: "string" },
+      port: { type: "string" },
+      block: { type: "string", short: "b" },
+      help: { type: "boolean", short: "h" },
+    },
   });
   if (values.help === true) {
     console.log(USAGE);
     return;
   }
   const [command, ...files] = positionals;
-  if (command === "serve") return serve(oneFile(files), portNumber(values.port), values.out);
-  if (command === "convert") {
-    if (values.out !== undefined) throw new UsageError("convert takes no --out");
-    if (values.port !== undefined) throw new UsageError("convert takes no --port");
-    return convert(oneFile(files));
+  if (command === undefined) throw new UsageError("missing command");
+  if (!isCommand(command)) throw new UsageError(`unknown command ${command}`);
+  const allowed: readonly OptionName[] = COMMAND_OPTIONS[command];
+  for (const name of ["out", "port", "block"] as const) {
+    if (values[name] !== undefined && !allowed.includes(name)) throw new UsageError(`${command} takes no --${name}`);
   }
-  if (command === "render") {
-    if (values.port !== undefined) throw new UsageError("render takes no --port");
-    return render(oneFile(files), values.out);
+  switch (command) {
+    case "convert":
+      return convert(oneFile(files));
+    case "render":
+      return render(oneFile(files), values.out);
+    case "serve":
+      return serve(oneFile(files), portNumber(values.port), values.out);
+    case "open":
+      return open(oneFile(files), values.block);
+    case "pane":
+      return pane(oneFile(files));
+    case "ls":
+      if (files.length > 0) throw new UsageError(`unexpected argument ${files[0]}`);
+      return ls();
+    default: {
+      const unhandled: never = command;
+      throw new Error(`unhandled command ${String(unhandled)}`);
+    }
   }
-  throw new UsageError(command === undefined ? "missing command" : `unknown command ${command}`);
 }
 
 /** Runs the CLI and returns its exit code: 0, 1 when the work failed, 2 for a usage error. */

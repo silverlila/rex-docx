@@ -1,0 +1,70 @@
+/** `rex-docx pane`: the preview page in Ladybird's terminal mode, which draws it into this terminal as
+ *  images. Ladybird gets the terminal; this process keeps the preview server and is recorded in the
+ *  registry while Ladybird runs. Whichever ends first ends the other. */
+
+import { spawn } from "node:child_process";
+import { Console } from "node:console";
+import { createWriteStream } from "node:fs";
+import { createServer } from "node:net";
+import { constants, homedir } from "node:os";
+import { join } from "node:path";
+import { forgetPane, logPath, recordPane } from "./registry.ts";
+
+const LADYBIRD = "/Applications/Ladybird.app/Contents/MacOS/Ladybird";
+/** browser.lua's profile, so document panes and browser panes share settings. */
+const PROFILE = join(homedir(), ".local", "share", "rex-browser");
+const STOPPING_SIGNALS = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
+
+export type PaneDocument = {
+  readonly file: string;
+  readonly tsx: string;
+  readonly out: string;
+  /** The preview server's page. */
+  readonly url: string;
+};
+
+/** Runs Ladybird on the page until it exits and resolves with its exit status. From the moment Ladybird
+ *  starts, the console writes to the pane's log, since anything printed would draw over the page. */
+export async function showInPane({ document, panes }: { readonly document: PaneDocument; readonly panes: string }): Promise<number> {
+  const devtoolsPort = await freePort();
+  const ladybird = spawn(
+    LADYBIRD,
+    ["--headless=terminal", "--device-pixel-ratio=2", `--profile-path=${PROFILE}`, `--devtools=${devtoolsPort}`, document.url],
+    { stdio: "inherit" },
+  );
+  await new Promise<void>((resolve, reject) => {
+    ladybird.once("spawn", resolve);
+    ladybird.once("error", (error) => reject(new Error(`could not start ${LADYBIRD}: ${error.message}`)));
+  });
+
+  process.on("exit", () => {
+    ladybird.kill();
+    forgetPane(panes, process.pid);
+  });
+  for (const signal of STOPPING_SIGNALS) process.on(signal, () => process.exit(128 + constants.signals[signal]));
+
+  const log = logPath(panes, process.pid);
+  recordPane(panes, { ...document, devtoolsPort, log, pid: process.pid, rex: rexPane(process.env) });
+  globalThis.console = new Console(createWriteStream(log, { flags: "a" }));
+
+  return new Promise((resolve) => {
+    ladybird.once("exit", (code, signal) => resolve(code ?? 128 + (signal === null ? 0 : constants.signals[signal])));
+  });
+}
+
+function rexPane(env: NodeJS.ProcessEnv): { session: string; block: string } | null {
+  const { REX_SESSION: session, REX_BLOCK: block } = env;
+  return session === undefined || block === undefined ? null : { session, block };
+}
+
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  if (address === null || typeof address === "string") throw new Error(`a probe socket has no TCP address (${address})`);
+  return address.port;
+}
