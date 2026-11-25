@@ -1,0 +1,7 @@
+node_modules/
+.cache/
+
+# made by `rex-docx convert` and `rex-docx render` on the fixtures
+test/fixtures/*.tsx
+test/fixtures/*.edited.docx
+test/fixtures/assets/
