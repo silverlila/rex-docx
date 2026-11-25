@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,6 +32,30 @@ export async function rexDocx(args: readonly string[], cwd: string): Promise<Cli
     if (!isExecError(error)) throw error;
     return { code: error.code, stdout: error.stdout, stderr: error.stderr };
   }
+}
+
+export type Served = {
+  readonly url: string;
+  /** Everything the server has written to stderr so far. */
+  readonly stderr: () => string;
+  readonly stop: () => void;
+};
+
+/** Starts `rex-docx serve` and resolves with the URL it prints as its first line. */
+export async function serveDocument(args: readonly string[], cwd: string): Promise<Served> {
+  const child = spawn(BIN, ["serve", ...args], { cwd });
+  let stdout = "";
+  let stderr = "";
+  child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
+  const url = await new Promise<string>((resolve, reject) => {
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      stdout += chunk;
+      const end = stdout.indexOf("\n");
+      if (end !== -1) resolve(stdout.slice(0, end));
+    });
+    child.once("exit", (code) => reject(new Error(`rex-docx serve exited ${code} before printing a URL:\n${stderr}`)));
+  });
+  return { url, stderr: () => stderr, stop: () => child.kill() };
 }
 
 function isExecError(error: unknown): error is { code: number; stdout: string; stderr: string } {

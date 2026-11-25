@@ -1,0 +1,182 @@
+/** `rex-docx serve`: a live preview of one react-docx module, on 127.0.0.1.
+ *
+ *  GET /         the page (src/page/main.tsx, bundled once at start)
+ *  GET /state    the PreviewState as JSON
+ *  GET /events   Server-Sent Events; each message is the state's version, sent on connect and after
+ *                every render
+ *
+ *  Each change to the module re-renders it, writes the output .docx when it rendered, and tells the
+ *  page. A failed render keeps the last good tree and goes to stderr as well as to the page. */
+
+import { writeFileSync } from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import { renderToBuffer, type DocumentNode } from "@react-docx/core";
+import { DocumentError, formatDocumentError, loadTree } from "./load.ts";
+import { BYTES, type PreviewError, type PreviewState } from "./page/state.ts";
+import { watchModule } from "./watch.ts";
+
+const PAGE = fileURLToPath(new URL("./page/main.tsx", import.meta.url));
+const HOST = "127.0.0.1";
+
+export type ServeOptions = {
+  /** The module to render. */
+  readonly tsx: string;
+  /** Where each good render is written. */
+  readonly out: string;
+  /** The page's title. */
+  readonly title: string;
+  /** 0 picks a free port. */
+  readonly port: number;
+};
+
+type Outcome = { readonly kind: "rendered"; readonly tree: DocumentNode } | { readonly kind: "failed"; readonly error: PreviewError };
+
+/** Renders once, starts serving and watching, and returns the page's URL. The server runs until the
+ *  process ends. */
+export async function servePreview({ tsx, out, title, port }: ServeOptions): Promise<string> {
+  const [script, first] = await Promise.all([bundlePage(), render(tsx, out)]);
+  let state = nextState(null, first);
+  const subscribers = new Set<ServerResponse>();
+
+  const routes: Record<string, (response: ServerResponse) => void> = {
+    "/": (response) => send(response, "text/html; charset=utf-8", pageHtml(title)),
+    "/page.js": (response) => send(response, "text/javascript; charset=utf-8", script),
+    "/state": (response) => send(response, "application/json", encodeState(state)),
+    "/events": (response) => {
+      response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+      response.write(versionEvent(state));
+      subscribers.add(response);
+      response.on("close", () => subscribers.delete(response));
+    },
+  };
+
+  const server = createServer((request: IncomingMessage, response: ServerResponse) => {
+    const route = routes[new URL(request.url ?? "/", "http://localhost").pathname];
+    if (request.method !== "GET" || route === undefined) {
+      response.writeHead(404).end();
+      return;
+    }
+    route(response);
+  });
+  const url = await listen(server, port);
+
+  let rendering = Promise.resolve();
+  watchModule(tsx, () => {
+    rendering = rendering.then(async () => {
+      state = nextState(state, await render(tsx, out));
+      for (const subscriber of subscribers) subscriber.write(versionEvent(state));
+    });
+  });
+  return url;
+}
+
+/** Never rejects: whatever stops the render is the outcome, and is printed to stderr. */
+async function render(tsx: string, out: string): Promise<Outcome> {
+  try {
+    const tree = await loadTree(tsx);
+    writeFileSync(out, await renderToBuffer(tree));
+    return { kind: "rendered", tree };
+  } catch (thrown) {
+    const error = previewError(tsx, thrown);
+    console.error(formatDocumentError(error));
+    return { kind: "failed", error };
+  }
+}
+
+function previewError(tsx: string, thrown: unknown): PreviewError {
+  if (thrown instanceof DocumentError) {
+    return { file: thrown.file, line: thrown.line, column: thrown.column, message: thrown.message };
+  }
+  return { file: tsx, line: null, column: null, message: thrown instanceof Error ? thrown.message : String(thrown) };
+}
+
+function nextState(previous: PreviewState | null, outcome: Outcome): PreviewState {
+  const version = (previous?.version ?? 0) + 1;
+  if (outcome.kind === "rendered") return { version, tree: outcome.tree, error: null };
+  if (previous === null || previous.tree === null) return { version, tree: null, error: outcome.error };
+  return { version, tree: previous.tree, error: outcome.error };
+}
+
+/** JSON with every Uint8Array (a Buffer, when an image was read from disk) as base64 under BYTES.
+ *  The replacer reads the holder, because JSON.stringify hands it a Buffer already turned by toJSON. */
+function encodeState(state: PreviewState): string {
+  return JSON.stringify(state, function (this: Record<string, unknown>, key: string, value: unknown) {
+    const original = this[key];
+    if (!(original instanceof Uint8Array)) return value;
+    return { [BYTES]: Buffer.from(original.buffer, original.byteOffset, original.byteLength).toString("base64") };
+  });
+}
+
+function versionEvent(state: PreviewState): string {
+  return `data: ${state.version}\n\n`;
+}
+
+function send(response: ServerResponse, contentType: string, body: string): void {
+  response.writeHead(200, { "content-type": contentType, "cache-control": "no-cache" }).end(body);
+}
+
+async function bundlePage(): Promise<string> {
+  const result = await build({
+    entryPoints: [PAGE],
+    bundle: true,
+    write: false,
+    format: "esm",
+    platform: "browser",
+    target: "es2022",
+    jsx: "automatic",
+    minify: true,
+    define: { "process.env.NODE_ENV": JSON.stringify("production") },
+    logLevel: "silent",
+  });
+  const [file] = result.outputFiles;
+  if (file === undefined) throw new Error(`bundling ${PAGE} produced no output`);
+  return file.text;
+}
+
+async function listen(server: ReturnType<typeof createServer>, port: number): Promise<string> {
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, HOST, () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error(`the server has no TCP address (${address})`);
+  return `http://${HOST}:${address.port}/`;
+}
+
+const PAGE_CSS = `
+html { color-scheme: light; }
+body { margin: 0; padding: 24pt 0 0; background: #e4e4e7; -webkit-font-smoothing: antialiased; }
+@media (prefers-color-scheme: dark) { body { background: #27272a; } }
+.error {
+  position: fixed; inset: 0 0 auto; z-index: 1; max-height: 40vh; overflow: auto;
+  padding: 8px 16px; background: #fdecea; color: #5f1410; border-bottom: 1px solid rgba(95, 20, 16, 0.2);
+  font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap;
+}
+.error .at { font-weight: 600; }
+`;
+
+function pageHtml(title: string): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(title)}</title>
+<style>${PAGE_CSS}</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module" src="/page.js"></script>
+</body>
+</html>
+`;
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}

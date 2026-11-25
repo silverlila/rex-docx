@@ -9,17 +9,19 @@
   },
   "scripts": {
     "test": "vitest run",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit && tsc --noEmit -p src/page"
   },
   "dependencies": {
     "@react-docx/core": "^0.2.0",
     "docx": "^9.5.1",
     "esbuild": "^0.28.2",
-    "react": "^19.3.1"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/node": "^24.3.1",
     "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "typescript": "^5.9.2",
     "vitest": "3.2.4"
   },

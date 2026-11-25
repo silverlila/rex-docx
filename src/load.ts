@@ -36,7 +36,7 @@ export class DocumentError extends Error {
 }
 
 /** `file:line:column: message`, the shape compilers print. */
-export function formatDocumentError(error: DocumentError): string {
+export function formatDocumentError(error: Pick<DocumentError, "file" | "line" | "column" | "message">): string {
   const at = error.line === null ? error.file : `${error.file}:${error.line}:${error.column ?? 1}`;
   return `${at}: ${error.message}`;
 }

@@ -1,0 +1,184 @@
+import { readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { DocumentNode, Node } from "@react-docx/core";
+import { decodeState, type PreviewState } from "../src/page/state.ts";
+import { readDocument, rexDocx, serveDocument, tempCopy, tempDirectory, treeText, type Served } from "./support/files.ts";
+
+const TIMEOUT_MS = 20_000;
+
+let served: Served | null = null;
+afterEach(() => {
+  served?.stop();
+  served = null;
+});
+
+async function serve(args: readonly string[], cwd: string): Promise<Served> {
+  served = await serveDocument(args, cwd);
+  return served;
+}
+
+async function fetchState(url: string): Promise<PreviewState> {
+  const response = await fetch(new URL("state", url));
+  expect(response.status).toBe(200);
+  return decodeState(await response.text());
+}
+
+/** The server's event stream: `next()` resolves with the data of the next event. */
+async function openEvents(url: string): Promise<{ next: () => Promise<string>; close: () => Promise<void> }> {
+  const response = await fetch(new URL("events", url));
+  expect(response.headers.get("content-type")).toBe("text/event-stream");
+  if (response.body === null) throw new Error("the event stream has no body");
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffered = "";
+  return {
+    async next() {
+      while (!buffered.includes("\n\n")) {
+        const { value, done } = await reader.read();
+        if (done) throw new Error("the event stream ended");
+        buffered += value;
+      }
+      const end = buffered.indexOf("\n\n");
+      const event = buffered.slice(0, end);
+      buffered = buffered.slice(end + 2);
+      return event.replace(/^data: /, "");
+    },
+    close: () => reader.cancel(),
+  };
+}
+
+/** Follows the event stream until the fetched state satisfies `accept`, and returns that state.
+ *  Each event must be a new version, and each must be followed by a fetch. */
+async function stateAfterEvents(url: string, accept: (state: PreviewState) => boolean, edit: () => void): Promise<PreviewState> {
+  const events = await openEvents(url);
+  try {
+    const initial = Number(await events.next());
+    edit();
+    for (let last = initial; ; ) {
+      const version = Number(await events.next());
+      expect(version).toBeGreaterThan(last);
+      last = version;
+      const state = await fetchState(url);
+      if (accept(state)) return state;
+    }
+  } finally {
+    await events.close();
+  }
+}
+
+function editFile(path: string, from: string, to: string): void {
+  const source = readFileSync(path, "utf8");
+  expect(source).toContain(from);
+  writeFileSync(path, source.replace(from, to));
+}
+
+function lineOf(path: string, text: string): number {
+  return readFileSync(path, "utf8").split("\n").findIndex((line) => line.includes(text)) + 1;
+}
+
+function firstOfKind(node: DocumentNode | Node | string, kind: string): Node | null {
+  if (typeof node === "string") return null;
+  if (node.type === kind) return node;
+  for (const child of node.children) {
+    const found = firstOfKind(child, kind);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+describe("rex-docx serve", () => {
+  it("prints a 127.0.0.1 URL first and serves the page titled with the document's file name", { timeout: TIMEOUT_MS }, async () => {
+    const { url } = await serve(["resume.docx"], tempCopy("resume.docx"));
+
+    expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
+    const page = await (await fetch(url)).text();
+    expect(page).toContain("<title>resume.docx</title>");
+    expect(page).toContain('<script type="module" src="/page.js"></script>');
+    const script = await fetch(new URL("page.js", url));
+    expect(script.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+    expect((await script.text()).length).toBeGreaterThan(0);
+  });
+
+  it("converts a .docx and serves its tree", { timeout: TIMEOUT_MS }, async () => {
+    const { url } = await serve(["resume.docx"], tempCopy("resume.docx"));
+
+    const state = await fetchState(url);
+
+    expect(state.error).toBeNull();
+    expect(state.tree).not.toBeNull();
+    expect(treeText(state.tree ?? "")).toContain("JOHN DOE");
+  });
+
+  it("sends an event after the .tsx is saved, and the new tree and the output .docx carry the edit", { timeout: TIMEOUT_MS }, async () => {
+    const directory = tempCopy("resume.docx");
+    const { url } = await serve(["resume.docx"], directory);
+
+    const state = await stateAfterEvents(
+      url,
+      (next) => next.tree !== null && treeText(next.tree).includes("JANE ROE"),
+      () => editFile(join(directory, "resume.tsx"), ">JOHN DOE<", ">JANE ROE<"),
+    );
+
+    expect(state.error).toBeNull();
+    expect(treeText(state.tree ?? "")).not.toContain("JOHN DOE");
+    expect(treeText(readDocument(join(directory, "resume.edited.docx")))).toContain("JANE ROE");
+  });
+
+  it("keeps the last good tree and reports a broken edit until the next good one", { timeout: TIMEOUT_MS }, async () => {
+    const directory = tempCopy("resume.docx");
+    const tsx = join(directory, "resume.tsx");
+    const served = await serve(["resume.docx"], directory);
+    const brokenLine = lineOf(tsx, ">JOHN DOE<");
+
+    const broken = await stateAfterEvents(
+      served.url,
+      (next) => next.error !== null,
+      () => editFile(tsx, "JOHN DOE</TextRun>", "JOHN DOE</TextRu>"),
+    );
+
+    expect(broken.error).toMatchObject({ file: realpathSync(tsx), line: brokenLine });
+    expect(treeText(broken.tree ?? "")).toContain("JOHN DOE");
+    await vi.waitFor(() => expect(served.stderr()).toMatch(new RegExp(`resume\\.tsx:${brokenLine}:\\d+: .+\\n`)));
+
+    const fixed = await stateAfterEvents(
+      served.url,
+      (next) => next.error === null,
+      () => editFile(tsx, "JOHN DOE</TextRu>", "JANE ROE</TextRun>"),
+    );
+
+    expect(treeText(fixed.tree ?? "")).toContain("JANE ROE");
+  });
+
+  it("serves image bytes that decode to the image files beside the .tsx", { timeout: TIMEOUT_MS }, async () => {
+    const directory = tempCopy("newsletter.docx");
+    const { url } = await serve(["newsletter.docx"], directory);
+
+    const state = await fetchState(url);
+
+    const image = firstOfKind(state.tree ?? "", "ImageRun");
+    const props: object = image?.props ?? {};
+    const data = "data" in props ? props.data : undefined;
+    if (!(data instanceof Uint8Array)) throw new Error(`the first ImageRun's data is ${String(data)}`);
+    const assets = readdirSync(join(directory, "assets")).map((name) => readFileSync(join(directory, "assets", name)));
+    expect(assets.some((bytes) => Buffer.compare(bytes, data) === 0)).toBe(true);
+  });
+
+  it("reports a module that fails on the first render, with no tree yet", { timeout: TIMEOUT_MS }, async () => {
+    const directory = tempDirectory();
+    writeFileSync(join(directory, "doc.tsx"), "export default 42;\n");
+    const served = await serve(["doc.tsx", "--out", "elsewhere.docx"], directory);
+
+    const state = await fetchState(served.url);
+
+    expect(state.tree).toBeNull();
+    expect(state.error?.message).toBe("the default export is neither a component nor an element");
+    await vi.waitFor(() => expect(served.stderr()).toMatch(/doc\.tsx: the default export is neither a component nor an element\n/));
+  });
+
+  it("rejects a --port that is not a port number", async () => {
+    const result = await rexDocx(["serve", "doc.tsx", "--port", "http"], tempDirectory());
+
+    expect(result.code).toBe(2);
+    expect(result.stderr).toMatch(/^rex-docx: --port expects a number from 0 to 65535, got http\n/);
+  });
+});
