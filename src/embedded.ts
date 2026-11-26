@@ -1,12 +1,13 @@
-/** What is built into rex-docx: the preview page's script and the templates. Imported as macros, so
- *  they run when rex-docx is built, or loaded from source, and a compiled binary needs neither the
- *  page's sources nor templates/ on disk. */
+/** What is built into rex-docx: the preview page's script, the agent skill and the templates. Imported
+ *  as macros, so they run when rex-docx is built, or loaded from source, and a compiled binary needs
+ *  none of the page's sources, skills/ or templates/ on disk. */
 
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const PAGE = fileURLToPath(new URL("./page/main.tsx", import.meta.url));
 const TEMPLATES = fileURLToPath(new URL("../templates/", import.meta.url));
+const SKILL = fileURLToPath(new URL("../skills/rex-docx/SKILL.md", import.meta.url));
 
 /** src/page/main.tsx bundled for the browser. A macro cannot call Bun.build, so this runs the CLI. */
 export function pageScript(): string {
@@ -22,6 +23,11 @@ export function pageScript(): string {
   ]);
   if (!result.success) throw new Error(`bundling ${PAGE} failed:\n${result.stderr.toString()}`);
   return result.stdout.toString();
+}
+
+/** skills/rex-docx/SKILL.md, the skill `rex-docx agent setup` installs. */
+export function skillSource(): string {
+  return readFileSync(SKILL, "utf8");
 }
 
 /** Each templates/<name>.tsx, by name. */

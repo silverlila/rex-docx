@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { basename, extname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { renderToBuffer } from "@react-docx/core";
+import { setupAgents, skillText } from "./agent.ts";
 import { convertDocx, formatDiagnostic } from "./convert.ts";
 import { evaluateInPage } from "./evaluate.ts";
 import { DocumentError, formatDocumentError, loadTree } from "./load.ts";
@@ -37,6 +38,10 @@ const USAGE = `usage:
   rex-docx save [PATH] [-b BLOCK]        copy the pane's document to PATH, or into a directory (default
                                          ~/Downloads) without replacing a file there; print where
   rex-docx eval EXPR [-b BLOCK]          evaluate a JavaScript expression in the page; print its value as JSON
+  rex-docx agent skill                   print the skill that teaches a coding agent to use rex-docx
+  rex-docx agent setup                   install the skill for each coding agent found here (Claude Code in
+                                         ~/.claude, Codex in ~/.codex), leaving alone a copy rex-docx did not
+                                         write or that was edited since; print what it did for each
 
 The pane is -b BLOCK, or else the only document pane in $REX_SESSION.
   rex-docx --help                        print this help`;
@@ -60,6 +65,7 @@ const COMMAND_OPTIONS = {
   quote: ["block"],
   save: ["block"],
   eval: ["block"],
+  agent: [],
 } as const satisfies Record<string, readonly OptionName[]>;
 
 type Command = keyof typeof COMMAND_OPTIONS;
@@ -166,6 +172,14 @@ async function evaluate(expression: string, block: string | undefined): Promise<
   console.log(JSON.stringify((await evaluateInPage({ port, expression })) ?? null, null, 2));
 }
 
+function agent(positionals: readonly string[]): void {
+  const [action, ...rest] = positionals;
+  noArguments(rest);
+  if (action === "skill") process.stdout.write(skillText());
+  else if (action === "setup") console.log(setupAgents(homedir()).join("\n"));
+  else throw new UsageError(action === undefined ? "missing skill or setup" : `unknown agent command ${action}`);
+}
+
 function portNumber(text: string | undefined): number {
   if (text === undefined) return 0;
   const port = Number(text);
@@ -250,6 +264,8 @@ async function run(args: readonly string[]): Promise<void> {
       return save(files[0], values.block);
     case "eval":
       return evaluate(oneFile(files, "EXPR"), values.block);
+    case "agent":
+      return agent(files);
     default: {
       const unhandled: never = command;
       throw new Error(`unhandled command ${String(unhandled)}`);

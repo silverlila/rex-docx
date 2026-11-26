@@ -56,6 +56,8 @@ bun run build      # dist/rex-docx
 | `rex-docx quote [-b BLOCK]` | Print the selection as Shift+Cmd+E pastes it into an agent's prompt. |
 | `rex-docx save [PATH] [-b BLOCK]` | Copy the pane's `.docx` to PATH, or into a directory (default `~/Downloads`) as `<stem>.docx`, or `<stem> (1).docx` when that name is taken; print where it went. |
 | `rex-docx eval EXPR [-b BLOCK]` | Evaluate a JavaScript expression in the pane's page and print its value as JSON. |
+| `rex-docx agent skill` | Print the skill that teaches a coding agent to use rex-docx (`skills/rex-docx/SKILL.md`, built into the binary). |
+| `rex-docx agent setup` | Install that skill for each coding agent found: Claude Code when `~/.claude` exists, Codex when `~/.codex` exists. Prints one line per agent: installed, updated, already current, or left alone. |
 | `rex-docx pane FILE` | What a document pane runs: the preview server, and a WebKit window that macOS keeps over the pane, drawing the page. Exits 1 outside a Rex pane. |
 
 The commands that read a pane take the pane given by `-b`, or else the only document pane in `$REX_SESSION`.
@@ -68,6 +70,21 @@ selected text into the coding agent's prompt, with the `.tsx` it comes from and 
 pane's directory, and opens it.
 
 ## For agents
+
+A coding agent learns all of this from the rex-docx skill, `skills/rex-docx/SKILL.md`. Install it with
+
+```sh
+rex-docx agent setup
+```
+
+which writes it to `~/.claude/skills/rex-docx/SKILL.md` for Claude Code when `~/.claude` exists, and to
+`~/.codex/skills/rex-docx/SKILL.md` for Codex when `~/.codex` exists. Codex reads `$CODEX_HOME/skills`
+when `CODEX_HOME` is set; setup writes to `~/.codex` only. Run setup again after upgrading rex-docx to
+update the skill. The installed copy carries a stamp of the text rex-docx wrote, in its front matter, so
+setup never replaces a copy you edited or one rex-docx did not write: it leaves that copy alone and says
+so. `rex-docx agent skill` prints the skill, for any other agent.
+
+In short:
 
 - **Start a new document with `rex-docx new TEMPLATE [FILE]`**, in the user's directory, then edit it.
   `rex-docx templates` lists the templates; each keeps what changes per document in a data object at the
