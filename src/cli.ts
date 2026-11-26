@@ -3,10 +3,12 @@ import { basename, dirname, extname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { renderToBuffer } from "@react-docx/core";
 import { convertDocx, formatDiagnostic } from "./convert.ts";
+import { evaluateInPage } from "./devtools.ts";
 import { DocumentError, formatDocumentError, loadTree } from "./load.ts";
 import { documentModule, openDocument } from "./open.ts";
 import { showInPane } from "./pane.ts";
-import { livePanes, panesDirectory } from "./registry.ts";
+import { agentMessage, findPane, formatPages, formatSelection, readPages, readSelection } from "./read.ts";
+import { livePanes, panesDirectory, type Pane } from "./registry.ts";
 import { servePreview } from "./serve.ts";
 
 const USAGE = `usage:
@@ -19,6 +21,12 @@ const USAGE = `usage:
                                          split one beside BLOCK (default $REX_BLOCK); print its block
   rex-docx ls                            list the open document panes: block, file, output, URL
   rex-docx pane FILE                     what an open pane runs: serve FILE and show it in Ladybird here
+  rex-docx text [-b BLOCK]               print the document's file name and module, then its text by page
+  rex-docx selection [-b BLOCK]          print the tree path the selection starts in, then the selected text
+  rex-docx quote [-b BLOCK]              print the selection as docx_send pastes it into an agent's prompt
+  rex-docx eval EXPR [-b BLOCK]          evaluate a JavaScript expression in the page; print its value as JSON
+
+The pane is -b BLOCK, or else the only document pane in $REX_SESSION.
   rex-docx --help                        print this help`;
 
 class UsageError extends Error {}
@@ -33,6 +41,10 @@ const COMMAND_OPTIONS = {
   open: ["block"],
   ls: [],
   pane: [],
+  text: ["block"],
+  selection: ["block"],
+  quote: ["block"],
+  eval: ["block"],
 } as const satisfies Record<string, readonly OptionName[]>;
 
 type Command = keyof typeof COMMAND_OPTIONS;
@@ -98,6 +110,32 @@ function ls(): void {
   }
 }
 
+/** The pane `-b` names, or the only one in this Rex session. */
+function documentPane(block: string | undefined): Pane {
+  return findPane({ panes: panesDirectory(), block, session: process.env.REX_SESSION });
+}
+
+async function text(block: string | undefined): Promise<void> {
+  const pane = documentPane(block);
+  console.log(formatPages({ pane, view: await readPages(pane) }));
+}
+
+async function selection(block: string | undefined): Promise<void> {
+  const selected = await readSelection(documentPane(block));
+  if (selected === null) throw new Error("nothing is selected in the pane");
+  console.log(formatSelection(selected));
+}
+
+async function quote(block: string | undefined): Promise<void> {
+  const pane = documentPane(block);
+  process.stdout.write(agentMessage({ pane, selection: await readSelection(pane) }));
+}
+
+async function evaluate(expression: string, block: string | undefined): Promise<void> {
+  const { devtoolsPort: port } = documentPane(block);
+  console.log(JSON.stringify((await evaluateInPage({ port, expression })) ?? null, null, 2));
+}
+
 function portNumber(text: string | undefined): number {
   if (text === undefined) return 0;
   const port = Number(text);
@@ -105,11 +143,15 @@ function portNumber(text: string | undefined): number {
   return port;
 }
 
-function oneFile(positionals: readonly string[]): string {
+function oneFile(positionals: readonly string[], name = "FILE"): string {
   const [file, ...rest] = positionals;
-  if (file === undefined) throw new UsageError("missing FILE");
+  if (file === undefined) throw new UsageError(`missing ${name}`);
   if (rest.length > 0) throw new UsageError(`unexpected argument ${rest[0]}`);
   return file;
+}
+
+function noArguments(positionals: readonly string[]): void {
+  if (positionals.length > 0) throw new UsageError(`unexpected argument ${positionals[0]}`);
 }
 
 async function run(args: readonly string[]): Promise<void> {
@@ -146,8 +188,19 @@ async function run(args: readonly string[]): Promise<void> {
     case "pane":
       return pane(oneFile(files));
     case "ls":
-      if (files.length > 0) throw new UsageError(`unexpected argument ${files[0]}`);
+      noArguments(files);
       return ls();
+    case "text":
+      noArguments(files);
+      return text(values.block);
+    case "selection":
+      noArguments(files);
+      return selection(values.block);
+    case "quote":
+      noArguments(files);
+      return quote(values.block);
+    case "eval":
+      return evaluate(oneFile(files, "EXPR"), values.block);
     default: {
       const unhandled: never = command;
       throw new Error(`unhandled command ${String(unhandled)}`);

@@ -3,6 +3,8 @@
 -- focused pane. The pane runs `rex-docx pane FILE`: a preview server, and
 -- Ladybird's terminal mode drawing the page. `rex-docx open FILE` uses the same
 -- action, after looking for a pane that already shows the document.
+-- Shift+Cmd+E pastes the text selected in a document pane, with the .tsx it
+-- comes from and where in the document it starts, into a coding agent's prompt.
 
 local terminal = "com.superlogical.terminal"
 local rex_docx = os.getenv("HOME") .. "/.local/bin/rex-docx"
@@ -55,4 +57,82 @@ rex.action{
   end,
 }
 
+-- Sending a selection to a coding agent ------------------------------------
+
+-- Programs that count as a coding agent, by the name they were started as.
+local agents = { claude = true, codex = true, gemini = true, opencode = true, aider = true }
+
+local function program(block_id)
+  local p = rex.block.call(terminal, "process", { block_id = block_id })
+  local argv0 = p and p.foreground and p.foreground.argv0
+  return argv0 and argv0:match("([^/]+)$")
+end
+
+-- The agent pane to paste into: the only agent in the session, or the one
+-- picked from every other pane, agents listed first.
+local function choose_agent(document_id)
+  local view, err = rex.session.view{}
+  if err ~= nil then error(err, 0) end
+  local found, others = {}, {}
+  for _, window in ipairs(view.windows or {}) do
+    for _, layer in ipairs(window.layers or {}) do
+      for _, block in ipairs(layer.blocks or {}) do
+        if block.block_id ~= document_id and block.creator_name == terminal then
+          local name = program(block.block_id) or "?"
+          local item = { id = block.block_id, title = name, subtitle = block.label, icon = "terminal" }
+          table.insert(agents[name] and found or others, item)
+        end
+      end
+    end
+  end
+  if #found == 1 then return found[1].id end
+  for _, item in ipairs(others) do table.insert(found, item) end
+  return rex.ui.pick{ title = "Send to which pane?", items = found }
+end
+
+local function accepts_paste(block_id)
+  local modes = rex.block.call(terminal, "modes", { block_id = block_id })
+  for _, mode in ipairs(modes and modes.modes or {}) do
+    if mode.name == "bracketed_paste" then return mode.set end
+  end
+  return false
+end
+
+-- `rex-docx quote` writes the message, with control characters already
+-- stripped from the document's text, so it cannot end the paste early.
+-- Actions run with a PATH that has no node on it, so rex-docx runs in a login
+-- shell, which gives it the environment a pane's command gets.
+local function selection_message(block_id)
+  local shell = os.getenv("SHELL") or "/bin/sh"
+  local r, err = rex.exec({ shell, "-lc", 'exec "$0" "$@"', rex_docx, "quote", "-b", block_id }, { timeout = 15 })
+  if r == nil then error(err, 0) end
+  if not r.ok then error((r.stderr:gsub("%s+$", "")), 0) end
+  return r.stdout
+end
+
+rex.action{
+  name        = "docx_send",
+  title       = "Docx: Send Selection to Agent",
+  description = "Paste the text selected in the focused document pane, with its .tsx and where in the document it starts, into a coding agent's prompt.",
+  category    = "Docx",
+  keywords    = "word docx react-docx agent claude codex selection quote context",
+  args        = { target = "string?" },
+  run         = function(ctx, args)
+    if ctx.block_id == nil then error("focus a document pane first", 0) end
+    local message = selection_message(ctx.block_id)
+    local target = args.target or choose_agent(ctx.block_id)
+    if target == nil then return end
+    if not accepts_paste(target) then error("that pane doesn't accept pasted text", 0) end
+
+    local _, err = rex.block.call(terminal, "write", {
+      block_id = target,
+      data     = "\27[200~" .. message .. "\27[201~",
+    })
+    if err ~= nil then error(err, 0) end
+    rex.session.focus_block{ block_id = target }
+    return { block_id = target }
+  end,
+}
+
 rex.bind("shift+cmd+d", "docx_open")
+rex.bind("shift+cmd+e", "docx_send")
