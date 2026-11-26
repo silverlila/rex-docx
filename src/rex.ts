@@ -87,12 +87,63 @@ export async function currentSession(): Promise<string> {
   return result.session_id;
 }
 
+/** Loads the config file as `rex config check` does, with this rex's own Lua, and fails with the errors
+ *  Rex found in it. */
+export async function checkConfig(path: string): Promise<void> {
+  try {
+    await promisify(execFile)(rexProgram(), ["config", "check", "--json", path]);
+  } catch (error) {
+    const errors = configErrors(outputOf(error, "stdout"));
+    throw new Error(`rex config check: ${errors.length > 0 ? errors.join("\n") : failure(error)}`);
+  }
+}
+
+/** The errors in `rex config check --json`'s report, as `source: message` lines. */
+function configErrors(report: string): string[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(report);
+  } catch {
+    return [];
+  }
+  if (typeof parsed !== "object" || parsed === null || !("diagnostics" in parsed) || !Array.isArray(parsed.diagnostics)) return [];
+  const diagnostics: unknown[] = parsed.diagnostics;
+  return diagnostics.filter(isError).map((diagnostic) => `${diagnostic.source}: ${diagnostic.message}`);
+}
+
+function isError(diagnostic: unknown): diagnostic is { severity: "error"; source: string; message: string } {
+  return (
+    typeof diagnostic === "object" &&
+    diagnostic !== null &&
+    "severity" in diagnostic &&
+    diagnostic.severity === "error" &&
+    "source" in diagnostic &&
+    typeof diagnostic.source === "string" &&
+    "message" in diagnostic &&
+    typeof diagnostic.message === "string"
+  );
+}
+
+/** Makes the Rex server read its config file again. */
+export async function reloadConfig(): Promise<void> {
+  await rex(["config", "reload"]);
+}
+
 async function rex(args: readonly string[]): Promise<string> {
   try {
     const { stdout } = await promisify(execFile)(rexProgram(), [...args]);
     return stdout;
   } catch (error) {
-    const stderr = typeof error === "object" && error !== null && "stderr" in error ? String(error.stderr).trim() : "";
-    throw new Error(`rex ${args[0]}: ${stderr || (error instanceof Error ? error.message : String(error))}`);
+    throw new Error(`rex ${args[0]}: ${failure(error)}`);
   }
+}
+
+/** What a failed `rex` said on stderr, or else why it could not run. */
+function failure(error: unknown): string {
+  return outputOf(error, "stderr").trim() || (error instanceof Error ? error.message : String(error));
+}
+
+/** What a failed `rex` wrote to the stream, which `execFile` keeps on its error. */
+function outputOf(error: unknown, stream: "stdout" | "stderr"): string {
+  return typeof error === "object" && error !== null && stream in error ? String(Reflect.get(error, stream)) : "";
 }

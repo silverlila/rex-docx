@@ -24,10 +24,19 @@ pnpm install
 ```
 
 `install.sh` compiles rex-docx into one binary, `dist/rex-docx`, with Bun, React, react-docx, the
-preview page and the templates inside it, so it runs without Bun or Node on `PATH`. It links
-`~/.local/bin/rex-docx` to that binary and `~/.config/rex/docx.lua` into this repo, adds
-`require("docx")` to `~/.config/rex/init.lua` once, reloads the Rex config, and prints what it changed.
-Run it again after changing the code.
+preview page, the templates and the Rex plugin inside it, so it runs without Bun or Node on `PATH`. It
+links `~/.local/bin/rex-docx` to that binary and runs `dist/rex-docx rex install`. Run it again after
+changing the code.
+
+`rex-docx rex install` sets up Shift+Cmd+D/N/S/E in Rex from the binary alone. It writes the plugin to
+`rex-docx.lua` beside Rex's config file (`$REX_CONFIG`, else `$XDG_CONFIG_HOME/rex/init.lua`, else
+`~/.config/rex/init.lua`), set to run the `rex-docx` that wrote it, and adds a block between
+`-- BEGIN rex-docx` and `-- END rex-docx` to the config file that loads it. It then runs
+`rex config check`: when Rex finds errors, it puts both files back as they were and fails with Rex's
+message; otherwise it reloads the config. It prints what it changed, and running it again changes
+nothing. It replaces the `require("docx")` line and the `docx.lua` link into a checkout that an older
+`install.sh` added, and touches nothing else in the config. `rex-docx rex uninstall` removes the block
+and the plugin file, and reloads the config.
 
 A document's `react` and `@react-docx/core` imports resolve to the copies inside rex-docx, so nothing
 needs installing beside the document.
@@ -58,6 +67,8 @@ bun run build      # dist/rex-docx
 | `rex-docx eval EXPR [-b BLOCK]` | Evaluate a JavaScript expression in the pane's page and print its value as JSON. |
 | `rex-docx agent skill` | Print the skill that teaches a coding agent to use rex-docx (`skills/rex-docx/SKILL.md`, built into the binary). |
 | `rex-docx agent setup` | Install that skill for each coding agent found: Claude Code when `~/.claude` exists, Codex when `~/.codex` exists. Prints one line per agent: installed, updated, already current, or left alone. |
+| `rex-docx rex install` | Set up the Rex plugin and its keys (see Install); print what changed. |
+| `rex-docx rex uninstall` | Remove the plugin and the block that loads it from Rex's config, and reload it. |
 | `rex-docx pane FILE` | What a document pane runs: the preview server, and a WebKit window that macOS keeps over the pane, drawing the page. Exits 1 outside a Rex pane. |
 
 The commands that read a pane take the pane given by `-b`, or else the only document pane in `$REX_SESSION`.

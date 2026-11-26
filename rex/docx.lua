@@ -10,7 +10,8 @@
 -- Shift+Cmd+N starts a document from a template and opens it.
 
 local terminal = "com.superlogical.terminal"
-local rex_docx = os.getenv("HOME") .. "/.local/bin/rex-docx"
+-- The rex-docx this plugin runs: `rex-docx rex install` writes its own path here.
+local rex_docx = "rex-docx"
 
 -- The directory of the pane's foreground program, falling back to the
 -- directory the shell last reported (as init.lua's pane_dir finds it).

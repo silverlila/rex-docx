@@ -10,6 +10,7 @@ import { DocumentError, formatDocumentError, loadTree } from "./load.ts";
 import { documentModule, openDocument } from "./open.ts";
 import { outputPath, saveCopy, writeDocument } from "./output.ts";
 import { rexPaneOf, showInPane } from "./pane.ts";
+import { installPlugin, rexConfigPath, uninstallPlugin } from "./plugin.ts";
 import { agentMessage, findPane, formatPages, formatSelection, readPages, readSelection } from "./read.ts";
 import { livePanes, panesDirectory, recordPaneFailure, type Pane } from "./registry.ts";
 import { servePreview } from "./serve.ts";
@@ -42,6 +43,11 @@ const USAGE = `usage:
   rex-docx agent setup                   install the skill for each coding agent found here (Claude Code in
                                          ~/.claude, Codex in ~/.codex), leaving alone a copy rex-docx did not
                                          write or that was edited since; print what it did for each
+  rex-docx rex install                   set up Shift+Cmd+D/N/S/E in Rex: write the plugin beside Rex's
+                                         config file, running this rex-docx, and a block in that file that
+                                         loads it; check the config, putting it back if Rex finds errors,
+                                         and reload it; print what changed
+  rex-docx rex uninstall                 remove that block and the plugin, and reload Rex's config
 
 The pane is -b BLOCK, or else the only document pane in $REX_SESSION.
   rex-docx --help                        print this help`;
@@ -66,6 +72,7 @@ const COMMAND_OPTIONS = {
   save: ["block"],
   eval: ["block"],
   agent: [],
+  rex: [],
 } as const satisfies Record<string, readonly OptionName[]>;
 
 type Command = keyof typeof COMMAND_OPTIONS;
@@ -180,6 +187,21 @@ function agent(positionals: readonly string[]): void {
   else throw new UsageError(action === undefined ? "missing skill or setup" : `unknown agent command ${action}`);
 }
 
+/** This rex-docx, as one program: the compiled binary, whose modules live under /$bunfs/, or else
+ *  bin/rex-docx run from source. */
+function thisProgram(): string {
+  return Bun.main.startsWith("/$bunfs/") ? process.execPath : Bun.main;
+}
+
+async function rex(positionals: readonly string[]): Promise<void> {
+  const [action, ...rest] = positionals;
+  noArguments(rest);
+  const config = rexConfigPath(process.env);
+  if (action === "install") console.log((await installPlugin({ config, program: thisProgram() })).join("\n"));
+  else if (action === "uninstall") console.log((await uninstallPlugin(config)).join("\n"));
+  else throw new UsageError(action === undefined ? "missing install or uninstall" : `unknown rex command ${action}`);
+}
+
 function portNumber(text: string | undefined): number {
   if (text === undefined) return 0;
   const port = Number(text);
@@ -266,6 +288,8 @@ async function run(args: readonly string[]): Promise<void> {
       return evaluate(oneFile(files, "EXPR"), values.block);
     case "agent":
       return agent(files);
+    case "rex":
+      return rex(files);
     default: {
       const unhandled: never = command;
       throw new Error(`unhandled command ${String(unhandled)}`);
