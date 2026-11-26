@@ -45,11 +45,17 @@ export async function showInPane({ document, panes }: { readonly document: PaneD
 
   const log = logPath(panes, process.pid);
   recordPane(panes, { ...document, devtoolsPort, log, pid: process.pid, rex: rexPane(process.env) });
-  globalThis.console = new Console(createWriteStream(log, { flags: "a" }));
+  logToStream(createWriteStream(log, { flags: "a" }));
 
   return new Promise((resolve) => {
     ladybird.once("exit", (code, signal) => resolve(code ?? 128 + (signal === null ? 0 : constants.signals[signal])));
   });
+}
+
+/** A `Console` built on a stream lacks methods the global one has, such as `timeStamp`, which React calls
+ *  on every render once its first render found it. So the real console stays underneath. */
+export function logToStream(stream: NodeJS.WritableStream): void {
+  globalThis.console = Object.setPrototypeOf(new Console(stream), globalThis.console);
 }
 
 function rexPane(env: NodeJS.ProcessEnv): { session: string; block: string } | null {
