@@ -5,3 +5,6 @@ node_modules/
 test/fixtures/*.tsx
 test/fixtures/*.edited.docx
 test/fixtures/assets/
+
+# planning notes, kept locally
+context/
