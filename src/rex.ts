@@ -76,6 +76,17 @@ export async function openPane({ path, anchor, focus }: { readonly path: string;
   return result.block_ids[0];
 }
 
+/** The session of the Rex pane this process runs in, which Rex finds from its `REX_BLOCK`. Newer Rex
+ *  versions set only `REX_BLOCK` in a pane, not `REX_SESSION`. */
+export async function currentSession(): Promise<string> {
+  const stdout = await rex(["whoami", "--json"]);
+  const result: unknown = JSON.parse(stdout);
+  if (typeof result !== "object" || result === null || !("session_id" in result) || typeof result.session_id !== "string") {
+    throw new Error(`rex whoami returned no session id: ${stdout.trim()}`);
+  }
+  return result.session_id;
+}
+
 async function rex(args: readonly string[]): Promise<string> {
   try {
     const { stdout } = await promisify(execFile)(rexProgram(), [...args]);

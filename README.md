@@ -3,7 +3,7 @@
 Word documents in a [Rex](https://www.superlogical.com/rex/) pane, edited by a coding agent.
 
 A document is a [react-docx](https://www.npmjs.com/package/@react-docx/core) module, `<stem>.tsx`,
-previewed live in a Ladybird pane beside you. Start one from a template with `rex-docx new`, or open an
+previewed live by WebKit in a pane beside you. Start one from a template with `rex-docx new`, or open an
 existing `.docx`, which is converted into one. Edit the `.tsx` and the pane redraws within about a
 second, and the `.docx` beside it is written again.
 
@@ -15,7 +15,8 @@ which Word ignores.
 
 ## Install
 
-Needs Bun 1.4, pnpm, Rex, and Ladybird at `/Applications/Ladybird.app`.
+Runs on macOS, in Rex. Building it from source needs Bun 1.4, pnpm, Rex, and Xcode's command-line tools
+(`xcode-select --install`), whose `swiftc` compiles the preview window.
 
 ```sh
 pnpm install
@@ -55,12 +56,12 @@ bun run build      # dist/rex-docx
 | `rex-docx quote [-b BLOCK]` | Print the selection as Shift+Cmd+E pastes it into an agent's prompt. |
 | `rex-docx save [PATH] [-b BLOCK]` | Copy the pane's `.docx` to PATH, or into a directory (default `~/Downloads`) as `<stem>.docx`, or `<stem> (1).docx` when that name is taken; print where it went. |
 | `rex-docx eval EXPR [-b BLOCK]` | Evaluate a JavaScript expression in the pane's page and print its value as JSON. |
-| `rex-docx pane FILE` | What a document pane runs: the preview server plus Ladybird, drawing into the terminal. |
+| `rex-docx pane FILE` | What a document pane runs: the preview server, and a WebKit window that macOS keeps over the pane, drawing the page. Exits 1 outside a Rex pane. |
 
 The commands that read a pane take the pane given by `-b`, or else the only document pane in `$REX_SESSION`.
 
 In Rex, **Shift+Cmd+D** asks for a file, relative to the focused pane's directory, and opens it in a pane
-beside it. Closing the pane stops its server and Ladybird. **Shift+Cmd+E**, in a document pane, pastes the
+beside it. Closing the pane stops its server and its window. **Shift+Cmd+E**, in a document pane, pastes the
 selected text into the coding agent's prompt, with the `.tsx` it comes from and where it starts.
 **Shift+Cmd+S**, in a document pane, saves a copy of its `.docx` to `~/Downloads` and shows it in Finder.
 **Shift+Cmd+N** asks for a template and a name, creates the document in the focused

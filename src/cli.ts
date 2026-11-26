@@ -8,7 +8,7 @@ import { evaluateInPage } from "./evaluate.ts";
 import { DocumentError, formatDocumentError, loadTree } from "./load.ts";
 import { documentModule, openDocument } from "./open.ts";
 import { outputPath, saveCopy, writeDocument } from "./output.ts";
-import { showInPane } from "./pane.ts";
+import { rexPaneOf, showInPane } from "./pane.ts";
 import { agentMessage, findPane, formatPages, formatSelection, readPages, readSelection } from "./read.ts";
 import { livePanes, panesDirectory, recordPaneFailure, type Pane } from "./registry.ts";
 import { servePreview } from "./serve.ts";
@@ -29,7 +29,8 @@ const USAGE = `usage:
                                          split one beside BLOCK (default $REX_BLOCK) and wait for it to
                                          start; print its block. --focus moves focus to a new pane
   rex-docx ls                            list the open document panes: block, file, output, URL
-  rex-docx pane FILE                     what an open pane runs: serve FILE and show it in Ladybird here
+  rex-docx pane FILE                     what an open pane runs: serve FILE and show it in a WebKit window
+                                         over this Rex pane
   rex-docx text [-b BLOCK]               print the document's file name and module, then its text by page
   rex-docx selection [-b BLOCK]          print the tree path the selection starts in, then the selected text
   rex-docx quote [-b BLOCK]              print the selection as docx_send pastes it into an agent's prompt
@@ -101,7 +102,7 @@ async function serve(file: string, port: number, out: string | undefined): Promi
 }
 
 /** A pane that cannot start records why for the `rex-docx open` waiting on it, since its terminal closes
- *  with it. The server keeps this process alive, so the pane ends it once Ladybird has exited. */
+ *  with it. The server keeps this process alive, so the pane ends it once the preview window has exited. */
 async function pane(file: string): Promise<never> {
   const panes = panesDirectory();
   const status = await showFile(file, panes).catch((error: unknown) => {
@@ -113,15 +114,16 @@ async function pane(file: string): Promise<never> {
 }
 
 async function showFile(file: string, panes: string): Promise<number> {
+  const rex = await rexPaneOf(process.env);
   const tsx = realpathSync(servedModule(file));
   const out = outputPath(tsx);
   const url = await servePreview({ tsx, out, title: basename(file), port: 0 });
   const document = { file: realpathSync(file), tsx: documentModule(file), out, url };
-  return showInPane({ document, panes });
+  return showInPane({ document, panes, rex });
 }
 
 /** A .docx is converted here, so what the conversion could not keep is printed where `open` was run:
- *  in the pane, Ladybird draws over it. */
+ *  in the pane, the preview window covers it. */
 async function open(file: string, block: string | undefined, focus: boolean): Promise<void> {
   if (isDocx(file)) moduleOf(file);
   const anchor = { session: process.env.REX_SESSION, block: block ?? process.env.REX_BLOCK };

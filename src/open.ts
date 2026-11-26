@@ -9,7 +9,7 @@ import { modulePath } from "./convert.ts";
 import { claimOpening, livePanes, releaseOpening, takePaneFailure } from "./registry.ts";
 import { focusPane, openPane, type Anchor } from "./rex.ts";
 
-/** A pane converts the document, bundles the page, renders and starts Ladybird before it reports in. */
+/** A pane converts the document, bundles the page, renders and starts its preview window before it reports in. */
 const START_TIMEOUT_MS = 30_000;
 const POLL_MS = 100;
 

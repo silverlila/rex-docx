@@ -10,8 +10,8 @@ import { createServer } from "node:http";
 import { constants } from "node:os";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
-import { forgetPane, logPath, recordPane } from "./registry.ts";
-import { rexProgram } from "./rex.ts";
+import { forgetPane, logPath, recordPane, type Pane } from "./registry.ts";
+import { currentSession, rexProgram } from "./rex.ts";
 
 const STOPPING_SIGNALS = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
 const DRAW_TIMEOUT_MS = 20_000;
@@ -24,18 +24,21 @@ export type PaneDocument = {
   readonly url: string;
 };
 
+/** The Rex pane a `rex-docx pane` runs in. */
+type RexPane = NonNullable<Pane["rex"]>;
+
 /** What the page answered: the expression's value, or the message of what it threw. */
 type Answer = { readonly ok?: unknown; readonly error?: string };
 
 /** Runs the preview window on the page until it exits and resolves with its exit status. Once the page
  *  has drawn, the console writes to the pane's log, since the window covers this terminal. */
-export async function showInPane({ document, panes }: { readonly document: PaneDocument; readonly panes: string }): Promise<number> {
+export async function showInPane({ document, panes, rex }: { readonly document: PaneDocument; readonly panes: string; readonly rex: RexPane }): Promise<number> {
   // Imported here, so only a pane needs dist/rex-docx-preview.bin built.
   const { previewWindowProgram } = await import("./preview-window.ts");
   const program = await previewWindowProgram();
   const window = spawn(program, [document.url], {
     stdio: ["pipe", "pipe", "inherit"],
-    env: { ...process.env, REX_DOCX_REX: rexProgram() },
+    env: { ...process.env, REX_SESSION: rex.session, REX_BLOCK: rex.block, REX_DOCX_REX: rexProgram() },
   });
   await new Promise<void>((resolve, reject) => {
     window.once("spawn", resolve);
@@ -53,7 +56,7 @@ export async function showInPane({ document, panes }: { readonly document: PaneD
   await drawn(window, evaluate, DRAW_TIMEOUT_MS);
   const evalPort = await serveEvaluation(evaluate);
   const log = logPath(panes, process.pid);
-  recordPane(panes, { ...document, evalPort, log, pid: process.pid, rex: rexPane(process.env) });
+  recordPane(panes, { ...document, evalPort, log, pid: process.pid, rex });
   logToStream(createWriteStream(log, { flags: "a" }));
 
   return new Promise((resolve) => {
@@ -110,9 +113,14 @@ export function logToStream(stream: NodeJS.WritableStream): void {
   globalThis.console = new Console(stream) as typeof globalThis.console;
 }
 
-function rexPane(env: NodeJS.ProcessEnv): { session: string; block: string } | null {
+/** The Rex pane this process runs in, from `REX_BLOCK`, failing at once outside Rex, where the window
+ *  would exit. A Rex that sets only `REX_BLOCK` is asked for the session. */
+export async function rexPaneOf(env: NodeJS.ProcessEnv): Promise<RexPane> {
   const { REX_SESSION: session, REX_BLOCK: block } = env;
-  return session === undefined || block === undefined ? null : { session, block };
+  if (block === undefined || block === "") {
+    throw new Error("`rex-docx pane` runs in a Rex pane, and $REX_BLOCK is not set; `rex-docx open FILE` shows FILE in one");
+  }
+  return { session: session === undefined || session === "" ? await currentSession() : session, block };
 }
 
 /** A drawn page shows the document's pages, or the error bar when its first render failed. */

@@ -1,10 +1,11 @@
 /** What is selected in the preview: its text, and the tree path of the element it starts in, or null
  *  when it starts outside the document, such as in the error bar. `rex-docx selection` calls it
- *  through DevTools as `rexDocxSelection()`.
+ *  through the pane's eval port as `rexDocxSelection()`.
  *
- *  Ladybird's Selection.toString() runs the text of separate blocks together, so the text is built from
- *  each innermost block the selection touches (a paragraph, or what the preview draws in place of one),
- *  one line each. A paragraph that a page break splits is two elements with one path, and one line. */
+ *  The text is built from each innermost block the selection touches (a paragraph, or what the preview
+ *  draws in place of one), one line each, rather than taken from Selection.toString(), whose line breaks
+ *  follow the page's layout: a paragraph that a page break splits is two elements with one path, and
+ *  one line. */
 export function selectedText(): { readonly text: string; readonly path: string | null } | null {
   const selection = getSelection();
   if (selection === null || selection.rangeCount === 0) return null;

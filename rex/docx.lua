@@ -1,8 +1,9 @@
 -- Word documents in a Rex pane. Shift+Cmd+D asks for a .docx (or the react-docx
 -- .tsx made from one) and opens a live preview of it in a pane beside the
--- focused pane. The pane runs `rex-docx pane FILE`: a preview server, and
--- Ladybird's terminal mode drawing the page. The action runs `rex-docx open`,
--- which focuses a pane already showing the document instead.
+-- focused pane. The pane runs `rex-docx pane FILE`: a preview server, and a
+-- WebKit window that macOS keeps over the pane, drawing the page. The action
+-- runs `rex-docx open`, which focuses a pane already showing the document
+-- instead.
 -- Shift+Cmd+E pastes the text selected in a document pane, with the .tsx it
 -- comes from and where in the document it starts, into a coding agent's prompt.
 -- Shift+Cmd+S, in a document pane, saves a copy of its .docx to ~/Downloads.

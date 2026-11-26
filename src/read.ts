@@ -1,6 +1,6 @@
 /** Reading an open document pane: which pane is meant, the text of its pages, what is selected in it,
- *  and the selection written as a message for a coding agent. The page is reached through Ladybird's
- *  DevTools port; DocxPreview marks each page with `data-docx-page` and each element with its tree path
+ *  and the selection written as a message for a coding agent. The page is reached through the pane's
+ *  eval port (evaluate.ts); DocxPreview marks each page with `data-docx-page` and each element with its tree path
  *  in `data-docx-path`. */
 
 import { basename } from "node:path";
