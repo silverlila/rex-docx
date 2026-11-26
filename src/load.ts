@@ -3,8 +3,9 @@
  *  The module runs in Node, from wherever it lives, so esbuild bundles it first:
  *  - every package import stays external and the bundle is written into this repo's .cache/, so `react`,
  *    `docx` and `@react-docx/core` resolve to this repo's copies: one React for the hooks and the renderer;
- *  - `import.meta.url` is defined as the source's own URL, so `new URL("./assets/…", import.meta.url)`
- *    still finds the files beside the source;
+ *  - `import.meta.url` in each file is that file's own URL, so `new URL("./assets/…", import.meta.url)`
+ *    still finds the files beside it;
+ *  - no tsconfig.json is read: one in a project above the module could name another JSX runtime;
  *  - each load writes a bundle under a new name, so Node's module cache never serves a stale module.
  *  The bundle carries an inline source map, and source maps are enabled, so a stack frame inside the
  *  module names the source's own line. */
@@ -13,7 +14,8 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, realpathSync, rmSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { build, type Message } from "esbuild";
+import { readFile } from "node:fs/promises";
+import { build, type Message, type Plugin } from "esbuild";
 import React from "react";
 import { renderToTree, type DocumentNode } from "@react-docx/core";
 
@@ -70,7 +72,9 @@ async function compile(source: string): Promise<string> {
       platform: "node",
       packages: "external",
       jsx: "automatic",
-      define: { "import.meta.url": JSON.stringify(pathToFileURL(source).href) },
+      tsconfigRaw: {},
+      define: { "import.meta.url": FILE_URL },
+      plugins: [importFileUrl],
       sourcemap: "inline",
       logLevel: "silent",
     });
@@ -79,6 +83,31 @@ async function compile(source: string): Promise<string> {
   }
   return bundle;
 }
+
+/** The name `import.meta.url` becomes in every bundled file; `importFileUrl` imports it into each. */
+const FILE_URL = "__rexDocxFileUrl";
+const FILE_URL_NAMESPACE = "rex-docx-file-url";
+
+/** Imports FILE_URL, the file's own URL, from a module made for it. The import goes after the file's
+ *  last line, so no line or column moves, and imports are hoisted. esbuild keeps each file's top-level
+ *  names apart when it bundles them. */
+const importFileUrl: Plugin = {
+  name: "import-file-url",
+  setup(build) {
+    build.onLoad({ filter: /\.(?:[cm]?[jt]s|[jt]sx)$/, namespace: "file" }, async ({ path }) => {
+      const from = JSON.stringify(`${FILE_URL_NAMESPACE}:${path}`);
+      return { contents: `${await readFile(path, "utf8")}\nimport ${FILE_URL} from ${from};\n`, loader: "default" };
+    });
+    build.onResolve({ filter: new RegExp(`^${FILE_URL_NAMESPACE}:`) }, ({ path }) => ({
+      path: path.slice(FILE_URL_NAMESPACE.length + 1),
+      namespace: FILE_URL_NAMESPACE,
+    }));
+    build.onLoad({ filter: /.*/, namespace: FILE_URL_NAMESPACE }, ({ path }) => ({
+      contents: `export default ${JSON.stringify(pathToFileURL(path).href)};`,
+      loader: "js",
+    }));
+  },
+};
 
 function buildError(source: string, error: unknown): unknown {
   if (!hasBuildErrors(error)) return error;

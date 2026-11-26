@@ -9,6 +9,15 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { DocxPreview } from "@react-docx/core/html";
 import { decodeState, type PreviewError, type PreviewState } from "./state.ts";
+import { selectedText } from "./selection.ts";
+
+declare global {
+  interface Window {
+    rexDocxSelection: typeof selectedText;
+  }
+}
+
+window.rexDocxSelection = selectedText;
 
 function Preview({ state }: { state: PreviewState }) {
   return (

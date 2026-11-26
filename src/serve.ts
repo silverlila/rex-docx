@@ -34,11 +34,23 @@ export type ServeOptions = {
 type Outcome = { readonly kind: "rendered"; readonly tree: DocumentNode } | { readonly kind: "failed"; readonly error: PreviewError };
 
 /** Renders once, starts serving and watching, and returns the page's URL. The server runs until the
- *  process ends. */
+ *  process ends. Watching starts before the first render, so an edit saved while it runs is rendered
+ *  after it. */
 export async function servePreview({ tsx, out, title, port }: ServeOptions): Promise<string> {
-  const [script, first] = await Promise.all([bundlePage(), render(tsx, out)]);
-  let state = nextState(null, first);
   const subscribers = new Set<ServerResponse>();
+  /** Set by the first render; every reader runs after it, since later renders and the server wait on it. */
+  let state: PreviewState;
+  const first = render(tsx, out).then((outcome) => {
+    state = nextState(null, outcome);
+  });
+  let rendering = first;
+  watchModule(tsx, () => {
+    rendering = rendering.then(async () => {
+      state = nextState(state, await render(tsx, out));
+      for (const subscriber of subscribers) subscriber.write(versionEvent(state));
+    });
+  });
+  const [script] = await Promise.all([bundlePage(), first]);
 
   const routes: Record<string, (response: ServerResponse) => void> = {
     "/": (response) => send(response, "text/html; charset=utf-8", pageHtml(title)),
@@ -60,16 +72,7 @@ export async function servePreview({ tsx, out, title, port }: ServeOptions): Pro
     }
     route(response);
   });
-  const url = await listen(server, port);
-
-  let rendering = Promise.resolve();
-  watchModule(tsx, () => {
-    rendering = rendering.then(async () => {
-      state = nextState(state, await render(tsx, out));
-      for (const subscriber of subscribers) subscriber.write(versionEvent(state));
-    });
-  });
-  return url;
+  return listen(server, port);
 }
 
 /** Never rejects: whatever stops the render is the outcome, and is printed to stderr. */

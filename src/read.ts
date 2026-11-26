@@ -25,7 +25,9 @@ export function findPane({ panes, block, session }: { readonly panes: string; re
   return only;
 }
 
-export type PageText = { readonly number: number; readonly text: string };
+/** A page: the number it shows, which a section may print in Roman numerals or letters, or restart;
+ *  and its text. */
+export type PageText = { readonly label: string; readonly text: string };
 
 /** What the page shows: the error bar's text, when an edit failed to render, and each page's text. */
 export type PageView = { readonly error: string | null; readonly pages: readonly PageText[] };
@@ -37,18 +39,13 @@ export type SelectedText = { readonly text: string; readonly path: string | null
 const PAGE_VIEW = `({
   error: document.querySelector("[role=alert]")?.innerText ?? null,
   pages: Array.from(document.querySelectorAll("[data-docx-page]"), (page) => ({
-    number: Number(page.getAttribute("data-docx-page")),
+    label: page.getAttribute("data-docx-page"),
     text: page.innerText,
   })),
 })`;
 
-const SELECTION = `(() => {
-  const selection = getSelection();
-  if (selection === null || selection.rangeCount === 0) return null;
-  const start = selection.getRangeAt(0).startContainer;
-  const element = start instanceof Element ? start : start.parentElement;
-  return { text: selection.toString(), path: element?.closest("[data-docx-path]")?.getAttribute("data-docx-path") ?? null };
-})()`;
+/** Defined by the preview page (src/page/selection.ts). */
+const SELECTION = "rexDocxSelection()";
 
 export async function readPages(pane: Pane): Promise<PageView> {
   const view = await evaluateInPage({ port: pane.devtoolsPort, expression: PAGE_VIEW });
@@ -68,11 +65,15 @@ export async function readSelection(pane: Pane): Promise<SelectedText | null> {
   return selection.text === "" ? null : { text: selection.text, path: selection.path };
 }
 
-/** The document's file name and module, then its text page by page. */
+/** The document's file name and module, then its text page by page, counting the pages from 1. */
 export function formatPages({ pane, view }: { readonly pane: Pane; readonly view: PageView }): string {
   const sections = [`# ${basename(pane.file)}\n${pane.tsx}`];
   if (view.error !== null) sections.push(`Error: ${view.error.trimEnd()}`);
-  for (const page of view.pages) sections.push(`## Page ${page.number}\n\n${page.text.trimEnd()}`);
+  view.pages.forEach((page, index) => {
+    const number = index + 1;
+    const shown = page.label === String(number) ? "" : ` (numbered ${page.label})`;
+    sections.push(`## Page ${number}${shown}\n\n${page.text.trimEnd()}`);
+  });
   return sections.join("\n\n");
 }
 
@@ -106,7 +107,7 @@ function withoutControls(text: string): string {
 }
 
 function isPageText(value: unknown): value is PageText {
-  return isRecord(value) && typeof value.number === "number" && typeof value.text === "string";
+  return isRecord(value) && typeof value.label === "string" && typeof value.text === "string";
 }
 
 function isStringOrNull(value: unknown): value is string | null {

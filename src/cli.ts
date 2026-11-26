@@ -18,7 +18,7 @@ const USAGE = `usage:
   rex-docx new TEMPLATE [FILE]           copy a template to FILE (default TEMPLATE.tsx, here); print FILE.
                                          The templates: ${templateNames().join(", ")}
   rex-docx templates                     list the templates
-  rex-docx convert FILE.docx             write FILE.tsx and its assets/ beside FILE.docx; print the .tsx path
+  rex-docx convert FILE.docx             write FILE.tsx and its assets/FILE/ beside FILE.docx; print the .tsx path
   rex-docx render FILE.tsx [--out PATH]  write the document; print its path. The default is FILE.docx, or
                                          FILE.edited.docx when a FILE.docx that rex-docx did not write is there
   rex-docx serve FILE [--port N] [--out PATH]
@@ -86,9 +86,13 @@ async function render(tsx: string, out: string | undefined): Promise<void> {
   console.log(path);
 }
 
+function isDocx(file: string): boolean {
+  return extname(file).toLowerCase() === ".docx";
+}
+
 /** The module to serve for FILE: a .docx is converted first, or resumed. */
 function servedModule(file: string): string {
-  return extname(file).toLowerCase() === ".docx" ? moduleOf(file) : file;
+  return isDocx(file) ? moduleOf(file) : file;
 }
 
 async function serve(file: string, port: number, out: string | undefined): Promise<void> {
@@ -116,7 +120,10 @@ async function showFile(file: string, panes: string): Promise<number> {
   return showInPane({ document, panes });
 }
 
+/** A .docx is converted here, so what the conversion could not keep is printed where `open` was run:
+ *  in the pane, Ladybird draws over it. */
 async function open(file: string, block: string | undefined, focus: boolean): Promise<void> {
+  if (isDocx(file)) moduleOf(file);
   const anchor = { session: process.env.REX_SESSION, block: block ?? process.env.REX_BLOCK };
   console.log(await openDocument({ file, panes: panesDirectory(), anchor, focus }));
 }

@@ -1,9 +1,10 @@
-/** Converts a .docx into a react-docx module beside it: `<stem>.tsx` plus the images under `assets/`.
+/** Converts a .docx into a react-docx module beside it: `<stem>.tsx` plus its images under
+ *  `assets/<stem>/`, so documents converted in one directory keep their images apart.
  *  An existing `<stem>.tsx` is the edit in progress, so it is resumed, never regenerated. */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { componentName, printJsx, type Asset } from "@react-docx/core/codegen";
+import { componentName, printJsx } from "@react-docx/core/codegen";
 import { NotADocxError, readDocx, type Diagnostic } from "@react-docx/core/reader";
 
 const DOCX = /\.docx$/i;
@@ -23,10 +24,18 @@ export function convertDocx(docx: string): Conversion {
 
   const { document, diagnostics } = read(docx);
   const module = printJsx(document, { componentName: componentName(basename(docx)) });
-  for (const asset of module.assets) writeAsset(dirname(tsx), asset);
-  writeFileSync(tsx, module.source);
+  const stem = basename(tsx, ".tsx");
+  for (const asset of module.assets) {
+    const path = join(dirname(tsx), ASSETS, stem, asset.path.slice(ASSETS.length));
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, asset.bytes);
+  }
+  writeFileSync(tsx, module.source.replaceAll(`new URL("./${ASSETS}`, `new URL("./${ASSETS}${encodeURIComponent(stem)}/`));
   return { kind: "converted", tsx, diagnostics };
 }
+
+/** Where printJsx puts the images, and where its module reads them from: `./assets/image1.png`. */
+const ASSETS = "assets/";
 
 function read(docx: string): ReturnType<typeof readDocx> {
   try {
@@ -35,18 +44,6 @@ function read(docx: string): ReturnType<typeof readDocx> {
     if (error instanceof NotADocxError) throw new Error(`${docx}: not a Word document (${error.message})`);
     throw error;
   }
-}
-
-/** Two documents converted in one directory share its `assets/`; an image already there with other
- *  bytes belongs to the other document, so it is never overwritten. */
-function writeAsset(directory: string, asset: Asset): void {
-  const path = join(directory, asset.path);
-  if (existsSync(path)) {
-    if (Buffer.compare(readFileSync(path), asset.bytes) === 0) return;
-    throw new Error(`${path} already exists with different contents; convert into another directory`);
-  }
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, asset.bytes);
 }
 
 /** One line per diagnostic, for stderr. */

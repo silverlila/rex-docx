@@ -31,9 +31,9 @@ pnpm install
 | --- | --- |
 | `rex-docx new TEMPLATE [FILE]` | Copy a template (`blank`, `invoice`, `letter`, `resume`) to FILE, by default `TEMPLATE.tsx` in the current directory, and print FILE. Never replaces a file. |
 | `rex-docx templates` | List the templates. |
-| `rex-docx open FILE [-b BLOCK] [--focus]` | Show FILE (`.docx` or `.tsx`) in a Rex pane: focus the pane already showing it, or split a new one beside BLOCK (default `$REX_BLOCK`), without taking focus unless `--focus`. Waits for a new pane to start and prints its block id, or exits 1 with the pane's error. |
+| `rex-docx open FILE [-b BLOCK] [--focus]` | Show FILE (`.docx` or `.tsx`) in a Rex pane: focus the pane already showing it, or split a new one beside BLOCK (default `$REX_BLOCK`), without taking focus unless `--focus`. A `.docx` is converted first, and what the conversion could not keep is printed to stderr. Waits for a new pane to start and prints its block id, or exits 1 with the pane's error. |
 | `rex-docx ls` | List the open document panes, one per line: block, file, output, URL. |
-| `rex-docx convert FILE.docx` | Write `FILE.tsx` and its `assets/` beside the `.docx`; print the `.tsx` path. An existing `.tsx` is kept. |
+| `rex-docx convert FILE.docx` | Write `FILE.tsx` beside the `.docx`, and its images under `assets/FILE/`; print the `.tsx` path. An existing `.tsx` is kept. |
 | `rex-docx render FILE.tsx [--out PATH]` | Write the document, by default `FILE.docx` as above; print its path. |
 | `rex-docx serve FILE [--port N] [--out PATH]` | Preview FILE live on 127.0.0.1 and print the URL. |
 | `rex-docx text [-b BLOCK]` | Print the document's file name and `.tsx`, then the text the pane shows, page by page. |

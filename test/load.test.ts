@@ -1,7 +1,8 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { loadTree } from "../src/load.ts";
+import { DocumentError, loadTree } from "../src/load.ts";
 import { tempDirectory, treeText } from "./support/files.ts";
 
 function documentSaying(text: string): string {
@@ -28,5 +29,87 @@ describe("loadTree", () => {
     writeFileSync(file, documentSaying("Second draft"));
 
     expect(treeText(await loadTree(file))).toBe("Second draft");
+  });
+
+  it("ignores a tsconfig.json above the module that names another JSX runtime", async () => {
+    const project = tempDirectory();
+    writeFileSync(join(project, "tsconfig.json"), JSON.stringify({ compilerOptions: { jsx: "react-jsx", jsxImportSource: "preact" } }));
+    mkdirSync(join(project, "docs"));
+    const file = join(project, "docs", "doc.tsx");
+    writeFileSync(file, documentSaying("Inside a Preact project"));
+
+    expect(treeText(await loadTree(file))).toBe("Inside a Preact project");
+  });
+
+  it("gives each imported file its own import.meta.url", async () => {
+    const directory = tempDirectory();
+    mkdirSync(join(directory, "parts"));
+    writeFileSync(join(directory, "parts", "logo.txt"), "the logo beside the helper");
+    writeFileSync(
+      join(directory, "parts", "logo.ts"),
+      `import { readFileSync } from "node:fs";\nexport const logo = readFileSync(new URL("./logo.txt", import.meta.url), "utf8");\n`,
+    );
+    writeFileSync(join(directory, "cover.txt"), "the cover beside the module");
+    const file = join(directory, "doc.tsx");
+    writeFileSync(
+      file,
+      `import { readFileSync } from "node:fs";
+import { Document, Section, Paragraph, TextRun } from "@react-docx/core";
+import { logo } from "./parts/logo.ts";
+
+const cover = readFileSync(new URL("./cover.txt", import.meta.url), "utf8");
+
+export default (
+  <Document>
+    <Section>
+      <Paragraph>
+        <TextRun text={\`\${cover}; \${logo}\`} />
+      </Paragraph>
+    </Section>
+  </Document>
+);
+`,
+    );
+
+    expect(treeText(await loadTree(file))).toBe("the cover beside the module; the logo beside the helper");
+  });
+
+  it.each([".cts", ".cjs"])("gives a %s helper its own import.meta.url too", async (extension) => {
+    const directory = tempDirectory();
+    writeFileSync(join(directory, `here${extension}`), "export const here = import.meta.url;\n");
+    const file = join(directory, "doc.tsx");
+    writeFileSync(
+      file,
+      `import { Document, Section, Paragraph, TextRun } from "@react-docx/core";
+import { here } from "./here${extension}";
+
+export default <Document><Section><Paragraph><TextRun text={here} /></Paragraph></Section></Document>;
+`,
+    );
+
+    expect(treeText(await loadTree(file))).toBe(pathToFileURL(realpathSync(join(directory, `here${extension}`))).href);
+  });
+
+  it.each([".ts", ".cts"])("reports a syntax error on the first line of a %s helper at its own column", async (extension) => {
+    const directory = tempDirectory();
+    const helper = join(directory, `broken${extension}`);
+    writeFileSync(helper, "export const x = ;\nexport const here = import.meta.url;\n");
+    const file = join(directory, "doc.tsx");
+    writeFileSync(file, `import { x } from "./broken${extension}";\n\nexport default x;\n`);
+
+    const error = await loadTree(file).catch((thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(DocumentError);
+    expect(error).toMatchObject({ file: realpathSync(helper), line: 1, column: 18 });
+  });
+
+  it("reports an error thrown on the module's first line at its own column", async () => {
+    const file = join(tempDirectory(), "doc.tsx");
+    writeFileSync(file, `throw new Error("boom"); console.log(import.meta.url);\n\nexport default null;\n`);
+
+    const error = await loadTree(file).catch((thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(DocumentError);
+    expect(error).toMatchObject({ message: "boom", line: 1, column: 7 });
   });
 });

@@ -1,10 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { agentMessage, findPane, formatPages, formatSelection } from "../src/read.ts";
+import { describe, expect, it, vi } from "vitest";
+import { evaluateInPage } from "../src/devtools.ts";
+import { agentMessage, findPane, formatPages, formatSelection, readPages } from "../src/read.ts";
 import { recordPane } from "../src/registry.ts";
 import { tempDirectory } from "./support/files.ts";
 import { exitedPid, paneEntry } from "./support/panes.ts";
 
 const resume = paneEntry("/docs/resume.tsx", { file: "/docs/resume.docx" });
+
+vi.mock("../src/devtools.ts", () => ({ evaluateInPage: vi.fn() }));
 
 describe("finding the pane to read", () => {
   /** A registry of up to two live panes. Entries are keyed by pid, so the second borrows the pid of
@@ -102,7 +105,13 @@ describe("the message docx_send pastes into the agent's prompt", () => {
 
 describe("what rex-docx text and selection print", () => {
   it("prints the file name and module, then each page's text under its number", () => {
-    const view = { error: null, pages: [{ number: 1, text: "JOHN DOE\nEngineer\n" }, { number: 2, text: "References" }] };
+    const view = {
+      error: null,
+      pages: [
+        { label: "1", text: "JOHN DOE\nEngineer\n" },
+        { label: "2", text: "References" },
+      ],
+    };
 
     expect(formatPages({ pane: resume, view })).toBe(
       "# resume.docx\n/docs/resume.tsx\n\n## Page 1\n\nJOHN DOE\nEngineer\n\n## Page 2\n\nReferences",
@@ -110,10 +119,27 @@ describe("what rex-docx text and selection print", () => {
   });
 
   it("puts the error bar's text before the pages, as the page shows it", () => {
-    const view = { error: "resume.tsx:6:3 Unexpected token", pages: [{ number: 1, text: "JOHN DOE" }] };
+    const view = { error: "resume.tsx:6:3 Unexpected token", pages: [{ label: "1", text: "JOHN DOE" }] };
 
     expect(formatPages({ pane: resume, view })).toBe(
       "# resume.docx\n/docs/resume.tsx\n\nError: resume.tsx:6:3 Unexpected token\n\n## Page 1\n\nJOHN DOE",
+    );
+  });
+
+  it("counts the pages from 1, adding the number a page shows when that is another", async () => {
+    // The pages as the preview marks them: a cover numbered in Roman numerals, then the body from 1.
+    vi.mocked(evaluateInPage).mockResolvedValueOnce({
+      error: null,
+      pages: [
+        { label: "i", text: "Cover" },
+        { label: "1", text: "Body" },
+      ],
+    });
+
+    const view = await readPages(resume);
+
+    expect(formatPages({ pane: resume, view })).toBe(
+      "# resume.docx\n/docs/resume.tsx\n\n## Page 1 (numbered i)\n\nCover\n\n## Page 2 (numbered 1)\n\nBody",
     );
   });
 

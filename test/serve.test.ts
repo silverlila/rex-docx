@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DocumentNode, Node } from "@react-docx/core";
@@ -124,6 +125,41 @@ describe("rex-docx serve", () => {
     expect(treeText(readDocument(join(directory, "resume.edited.docx")))).toContain("JANE ROE");
   });
 
+  it("renders an edit saved while the first render is still running", { timeout: TIMEOUT_MS }, async () => {
+    const directory = tempDirectory();
+    const module = join(directory, "doc.tsx");
+    // The first version says it has started rendering, then takes a second and a half to finish.
+    writeFileSync(
+      module,
+      `import { writeFileSync } from "node:fs";
+import { Document, Section, Paragraph, TextRun } from "@react-docx/core";
+
+writeFileSync(new URL("./rendering", import.meta.url), "");
+const until = Date.now() + 1500;
+while (Date.now() < until);
+
+export default <Document><Section><Paragraph><TextRun text="First draft" /></Paragraph></Section></Document>;
+`,
+    );
+    const starting = serve(["doc.tsx"], directory);
+    while (!existsSync(join(directory, "rendering"))) await sleep(20);
+
+    writeFileSync(
+      module,
+      `import { Document, Section, Paragraph, TextRun } from "@react-docx/core";
+
+export default <Document><Section><Paragraph><TextRun text="Second draft" /></Paragraph></Section></Document>;
+`,
+    );
+    const { url } = await starting;
+
+    for (const deadline = Date.now() + 5000; ; await sleep(100)) {
+      const { tree } = await fetchState(url);
+      if (tree !== null && treeText(tree) === "Second draft") break;
+      if (Date.now() > deadline) expect.fail(`the edit never rendered; the page still shows "${tree === null ? "" : treeText(tree)}"`);
+    }
+  });
+
   it("keeps the last good tree and reports a broken edit until the next good one", { timeout: TIMEOUT_MS }, async () => {
     const directory = tempCopy("resume.docx");
     const tsx = join(directory, "resume.tsx");
@@ -159,7 +195,8 @@ describe("rex-docx serve", () => {
     const props: object = image?.props ?? {};
     const data = "data" in props ? props.data : undefined;
     if (!(data instanceof Uint8Array)) throw new Error(`the first ImageRun's data is ${String(data)}`);
-    const assets = readdirSync(join(directory, "assets")).map((name) => readFileSync(join(directory, "assets", name)));
+    const folder = join(directory, "assets", "newsletter");
+    const assets = readdirSync(folder).map((name) => readFileSync(join(folder, name)));
     expect(assets.some((bytes) => Buffer.compare(bytes, data) === 0)).toBe(true);
   });
 

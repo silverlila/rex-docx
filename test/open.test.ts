@@ -1,10 +1,10 @@
-import { realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { openDocument } from "../src/open.ts";
 import { recordPane, recordPaneFailure } from "../src/registry.ts";
 import { focusPane, openPane } from "../src/rex.ts";
-import { tempDirectory } from "./support/files.ts";
+import { rexDocx, tempCopy, tempDirectory } from "./support/files.ts";
 import { exitedPid, paneEntry } from "./support/panes.ts";
 
 vi.mock("../src/rex.ts", () => ({
@@ -154,5 +154,28 @@ describe("rex-docx open", () => {
     panesStartIn(panes);
 
     expect(await openDocument({ file: join(folder, "report.docx"), panes, anchor })).toBe("block:new-1");
+  });
+});
+
+describe("rex-docx open, from the command line", () => {
+  /** A PATH whose `rex` refuses every command, as if Rex were not running. */
+  function withoutRex(): NodeJS.ProcessEnv {
+    const bin = tempDirectory();
+    writeFileSync(join(bin, "rex"), "#!/bin/sh\necho 'Rex is not running' >&2\nexit 1\n");
+    chmodSync(join(bin, "rex"), 0o755);
+    return { PATH: `${bin}:${process.env.PATH ?? ""}`, XDG_STATE_HOME: tempDirectory() };
+  }
+
+  it("converts a .docx itself, printing what the conversion could not keep, before it starts a pane", async () => {
+    const directory = tempCopy("resume.docx");
+
+    const result = await rexDocx(["open", "resume.docx"], directory, withoutRex());
+
+    expect(existsSync(join(directory, "resume.tsx"))).toBe(true);
+    const lines = result.stderr.trimEnd().split("\n");
+    expect(lines.slice(0, -1).length).toBeGreaterThan(0);
+    for (const line of lines.slice(0, -1)) expect(line).toMatch(/^resume\.docx: \w+ /);
+    expect(lines.at(-1)).toBe("rex-docx: rex split: Rex is not running");
+    expect(result.code).toBe(1);
   });
 });
