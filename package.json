@@ -4,6 +4,7 @@
   "private": true,
   "description": "Word documents in a Rex pane, written as react-docx JSX and edited by the agent",
   "type": "module",
+  "repository": "github:OWNER/rex-docx",
   "bin": {
     "rex-docx": "./bin/rex-docx"
   },

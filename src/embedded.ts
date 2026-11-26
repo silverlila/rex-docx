@@ -47,6 +47,16 @@ export function packageVersion(): string {
   return manifest.version;
 }
 
+/** The GitHub repository releases are published to, as `OWNER/REPO`, from package.json's
+ *  `repository`, written `github:OWNER/REPO`. */
+export function packageRepository(): string {
+  const manifest: unknown = JSON.parse(readFileSync(PACKAGE, "utf8"));
+  const repository = typeof manifest === "object" && manifest !== null && "repository" in manifest ? manifest.repository : undefined;
+  const match = typeof repository === "string" ? /^github:([\w.-]+\/[\w.-]+)$/.exec(repository) : null;
+  if (match === null) throw new Error(`${PACKAGE} has no repository written github:OWNER/REPO`);
+  return match[1];
+}
+
 /** Each templates/<name>.tsx, by name. */
 export function templateSources(): Record<string, string> {
   const names = readdirSync(TEMPLATES).filter((name) => name.endsWith(".tsx"));

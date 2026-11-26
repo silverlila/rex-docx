@@ -15,18 +15,24 @@ which Word ignores.
 
 ## Install
 
-Runs on macOS, in Rex. Building it from source needs Bun 1.4, Rex, and Xcode's command-line tools
-(`xcode-select --install`), whose `swiftc` compiles the preview window.
+Runs on macOS 13 or later, in Rex, on Apple Silicon and Intel Macs:
 
 ```sh
-bun install
-./install.sh
+curl -fsSL https://github.com/OWNER/rex-docx/releases/latest/download/install.sh | sh
 ```
 
-`install.sh` compiles rex-docx into one binary, `dist/rex-docx`, with Bun, React, react-docx, the
-preview page, the templates and the Rex plugin inside it, so it runs without Bun or Node on `PATH`. It
-links `~/.local/bin/rex-docx` to that binary and runs `dist/rex-docx rex install`. Run it again after
-changing the code.
+The installer downloads the release for your Mac's chip, checks it against the release's checksums,
+puts `rex-docx` in `~/.local/bin`, and runs `rex-docx rex install` and `rex-docx agent setup`, which
+set up its keys in Rex and teach Claude Code and Codex to use it. `REX_DOCX_INSTALL_DIR` installs it
+elsewhere, and `REX_DOCX_VERSION=0.1.0` installs that release instead of the latest.
+
+Or with Homebrew, then run `rex-docx rex install` and `rex-docx agent setup` yourself:
+
+```sh
+brew install OWNER/tap/rex-docx
+```
+
+Run `rex-docx rex install` again after `brew upgrade`, so Rex runs the new rex-docx.
 
 `rex-docx rex install` sets up Shift+Cmd+D/N/S/E in Rex from the binary alone. It writes the plugin to
 `rex-docx.lua` beside Rex's config file (`$REX_CONFIG`, else `$XDG_CONFIG_HOME/rex/init.lua`, else
@@ -43,13 +49,44 @@ needs installing beside the document.
 
 ## Development
 
+Building rex-docx from source needs Bun 1.4, Rex, and Xcode's command-line tools
+(`xcode-select --install`), whose `swiftc` compiles the preview window.
+
+```sh
+bun install
+./install.sh
+```
+
+`install.sh` compiles rex-docx into one binary, `dist/rex-docx`, with Bun, React, react-docx, the
+preview page, the templates and the Rex plugin inside it, so it runs without Bun or Node on `PATH`. It
+links `~/.local/bin/rex-docx` to that binary and runs `dist/rex-docx rex install`. Run it again after
+changing the code.
+
+The commands:
+
 ```sh
 bun install           # the dependencies, from bun.lock
 bun test              # the tests, run from source
 bun run type-check    # tsc over src, scripts, templates and test, and over the page with the DOM types
 bun run build         # dist/rex-docx
-bun run release       # dist/release/: an archive for Apple Silicon Macs and one for Intel Macs, and SHA256SUMS
+bun run release       # dist/release/: what a GitHub release uploads
 ```
+
+### Releases
+
+`bun run release` writes to `dist/release/` an archive for Apple Silicon Macs and one for Intel Macs,
+`SHA256SUMS`, the installer `install.sh`, and `rex-docx.rb`, a Homebrew formula for the tap. It leaves
+a universal `dist/rex-docx-preview.bin` behind, so run `bun run build` after it.
+
+The repository releases are published to is `repository` in `package.json`, written
+`github:OWNER/REPO`; the installer and the formula are made from it. It is a placeholder,
+`github:OWNER/rex-docx`, and must be set before the first release, along with `OWNER` in the Install
+section.
+
+To publish a release, set `version` in `package.json` and push a tag `v<version>`. The workflow in
+`.github/workflows/release.yml` tests rex-docx, checks the tag matches the version, runs
+`bun run release`, and publishes a GitHub release with everything in `dist/release/`. Copy its
+`rex-docx.rb` to `Formula/rex-docx.rb` in the tap repository, `OWNER/homebrew-tap`.
 
 ## Commands
 
