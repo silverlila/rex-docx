@@ -2,10 +2,16 @@
 
 Word documents in a [Rex](https://www.superlogical.com/rex/) pane, edited by a coding agent.
 
-`rex-docx` converts a `.docx` into a [react-docx](https://www.npmjs.com/package/@react-docx/core) module,
-`<stem>.tsx`, and previews that module live in a Ladybird pane beside you. Edit the `.tsx` and the pane
-redraws within about a second, and `<stem>.edited.docx` is written again. The original `.docx` is never
-overwritten: conversion is lossy, and what it could not keep is reported when it runs.
+A document is a [react-docx](https://www.npmjs.com/package/@react-docx/core) module, `<stem>.tsx`,
+previewed live in a Ladybird pane beside you. Start one from a template with `rex-docx new`, or open an
+existing `.docx`, which is converted into one. Edit the `.tsx` and the pane redraws within about a
+second, and the `.docx` beside it is written again.
+
+That `.docx` is `<stem>.docx`, unless a `<stem>.docx` that rex-docx did not write is already there: the
+original a converted document came from, or a file someone has since saved from Word. Then it is
+`<stem>.edited.docx`, so that file is never overwritten. Conversion is lossy, and what it could not keep
+is reported when it runs. rex-docx recognises its own `.docx` files by a note in the file's zip comment,
+which Word ignores.
 
 ## Install
 
@@ -23,14 +29,17 @@ pnpm install
 
 | Command | What it does |
 | --- | --- |
+| `rex-docx new TEMPLATE [FILE]` | Copy a template (`blank`, `invoice`, `letter`, `resume`) to FILE, by default `TEMPLATE.tsx` in the current directory, and print FILE. Never replaces a file. |
+| `rex-docx templates` | List the templates. |
 | `rex-docx open FILE [-b BLOCK] [--focus]` | Show FILE (`.docx` or `.tsx`) in a Rex pane: focus the pane already showing it, or split a new one beside BLOCK (default `$REX_BLOCK`), without taking focus unless `--focus`. Waits for a new pane to start and prints its block id, or exits 1 with the pane's error. |
 | `rex-docx ls` | List the open document panes, one per line: block, file, output, URL. |
 | `rex-docx convert FILE.docx` | Write `FILE.tsx` and its `assets/` beside the `.docx`; print the `.tsx` path. An existing `.tsx` is kept. |
-| `rex-docx render FILE.tsx [--out PATH]` | Write the document, by default `FILE.edited.docx`; print its path. |
+| `rex-docx render FILE.tsx [--out PATH]` | Write the document, by default `FILE.docx` as above; print its path. |
 | `rex-docx serve FILE [--port N] [--out PATH]` | Preview FILE live on 127.0.0.1 and print the URL. |
 | `rex-docx text [-b BLOCK]` | Print the document's file name and `.tsx`, then the text the pane shows, page by page. |
 | `rex-docx selection [-b BLOCK]` | Print the tree path of the element the selection starts in, then the selected text. Exits 1 when nothing is selected. |
 | `rex-docx quote [-b BLOCK]` | Print the selection as Shift+Cmd+E pastes it into an agent's prompt. |
+| `rex-docx save [PATH] [-b BLOCK]` | Copy the pane's `.docx` to PATH, or into a directory (default `~/Downloads`) as `<stem>.docx`, or `<stem> (1).docx` when that name is taken; print where it went. |
 | `rex-docx eval EXPR [-b BLOCK]` | Evaluate a JavaScript expression in the pane's page and print its value as JSON. |
 | `rex-docx pane FILE` | What a document pane runs: the preview server plus Ladybird, drawing into the terminal. |
 
@@ -39,16 +48,24 @@ The commands that read a pane take the pane given by `-b`, or else the only docu
 In Rex, **Shift+Cmd+D** asks for a file, relative to the focused pane's directory, and opens it in a pane
 beside it. Closing the pane stops its server and Ladybird. **Shift+Cmd+E**, in a document pane, pastes the
 selected text into the coding agent's prompt, with the `.tsx` it comes from and where it starts.
+**Shift+Cmd+S**, in a document pane, saves a copy of its `.docx` to `~/Downloads` and shows it in Finder.
+**Shift+Cmd+N** asks for a template and a name, creates the document in the focused
+pane's directory, and opens it.
 
 ## For agents
 
+- **Start a new document with `rex-docx new TEMPLATE [FILE]`**, in the user's directory, then edit it.
+  `rex-docx templates` lists the templates; each keeps what changes per document in a data object at the
+  top of the file.
 - **Edit the `.tsx`, never the `.docx`.** The `.tsx` is the source of truth. Opening `report.docx` when
   `report.tsx` already exists resumes that `.tsx` rather than converting again.
 - **Show the document with `rex-docx open report.docx`.** It prints the pane's block id once the pane is
   up, or exits 1 with the reason it could not start; running it again focuses the same pane instead of
   opening another.
-- **The output lands in `report.edited.docx`**, beside the `.tsx`, after every edit that renders. An edit
-  that fails to render keeps the last good preview and shows the error on the page.
+- **The output lands beside the `.tsx`** after every edit that renders: `report.edited.docx` for a
+  converted `report.docx`, `invoice.docx` for an `invoice.tsx` started with `new`. `rex-docx ls` shows
+  which. `rex-docx save PATH` copies it wherever the user asks. An edit that fails to render keeps the
+  last good preview and shows the error on the page.
 - `rex-docx ls` shows which documents are open, and where each one's output goes.
 - **`rex-docx text` shows what the user sees**: the text of each page as the pane draws it, and the error
   bar's message when the last edit failed to render. Run it after an edit to check the result.

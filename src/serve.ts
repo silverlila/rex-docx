@@ -8,12 +8,12 @@
  *  Each change to the module re-renders it, writes the output .docx when it rendered, and tells the
  *  page. A failed render keeps the last good tree and goes to stderr as well as to the page. */
 
-import { writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { renderToBuffer, type DocumentNode } from "@react-docx/core";
 import { DocumentError, formatDocumentError, loadTree } from "./load.ts";
+import { writeDocument } from "./output.ts";
 import { BYTES, type PreviewError, type PreviewState } from "./page/state.ts";
 import { watchModule } from "./watch.ts";
 
@@ -76,7 +76,7 @@ export async function servePreview({ tsx, out, title, port }: ServeOptions): Pro
 async function render(tsx: string, out: string): Promise<Outcome> {
   try {
     const tree = await loadTree(tsx);
-    writeFileSync(out, await renderToBuffer(tree));
+    writeDocument(out, await renderToBuffer(tree));
     return { kind: "rendered", tree };
   } catch (thrown) {
     const error = previewError(tsx, thrown);

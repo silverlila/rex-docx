@@ -5,6 +5,8 @@
 -- which focuses a pane already showing the document instead.
 -- Shift+Cmd+E pastes the text selected in a document pane, with the .tsx it
 -- comes from and where in the document it starts, into a coding agent's prompt.
+-- Shift+Cmd+S, in a document pane, saves a copy of its .docx to ~/Downloads.
+-- Shift+Cmd+N starts a document from a template and opens it.
 
 local terminal = "com.superlogical.terminal"
 local rex_docx = os.getenv("HOME") .. "/.local/bin/rex-docx"
@@ -42,6 +44,21 @@ local function absolute(path, block_id)
   return dir .. "/" .. path
 end
 
+local function trim(text) return (text:gsub("^%s+", ""):gsub("%s+$", "")) end
+
+-- Shows the document in a pane beside the focused one. `rex-docx open` reuses
+-- a pane already showing it, waits for a new one to start, and fails with the
+-- pane's own error when it can't.
+local function open_document(path, block_id, focus)
+  local command = { rex_docx, "open", path }
+  if block_id then
+    table.insert(command, "-b")
+    table.insert(command, block_id)
+  end
+  if focus ~= false then table.insert(command, "--focus") end
+  return { block_id = trim(run_rex_docx(command, 45)), path = path }
+end
+
 rex.action{
   name        = "docx_open",
   title       = "Docx: Open Document…",
@@ -52,18 +69,47 @@ rex.action{
   run         = function(ctx, args)
     local input = args.path or rex.ui.input{ title = "Open document", placeholder = "report.docx or report.tsx" }
     if input == nil or input:match("^%s*$") then return end
-    local path = absolute(input:match("^%s*(.-)%s*$"), ctx.block_id)
+    return open_document(absolute(trim(input), ctx.block_id), ctx.block_id, args.focus)
+  end,
+}
 
-    -- `rex-docx open` reuses a pane already showing the document, waits for a
-    -- new one to start, and fails with the pane's own error when it can't.
-    local command = { rex_docx, "open", path }
-    if ctx.block_id then
-      table.insert(command, "-b")
-      table.insert(command, ctx.block_id)
+rex.action{
+  name        = "docx_new",
+  title       = "Docx: New Document…",
+  description = "Start a document from a template (an invoice, a letter, a résumé…) in the focused pane's directory, and open it beside that pane.",
+  category    = "Docx",
+  keywords    = "word docx react-docx document new template invoice letter resume",
+  args        = { template = "string?", path = "string?", focus = "boolean?" },
+  run         = function(ctx, args)
+    local template = args.template
+    if template == nil then
+      local items = {}
+      for name in run_rex_docx({ rex_docx, "templates" }, 15):gmatch("[^\n]+") do
+        table.insert(items, { id = name, title = name, icon = "doc" })
+      end
+      template = rex.ui.pick{ title = "New document from", items = items }
+      if template == nil then return end
     end
-    if args.focus ~= false then table.insert(command, "--focus") end
-    local block_id = run_rex_docx(command, 45)
-    return { block_id = (block_id:gsub("%s+$", "")), path = path }
+    local input = args.path or rex.ui.input{ title = "Name the new document", placeholder = template .. ".tsx" }
+    if input == nil then return end
+    if input:match("^%s*$") then input = template end
+
+    local path = trim(run_rex_docx({ rex_docx, "new", template, absolute(trim(input), ctx.block_id) }, 15))
+    return open_document(path, ctx.block_id, args.focus)
+  end,
+}
+
+rex.action{
+  name        = "docx_save",
+  title       = "Docx: Save a Copy to Downloads",
+  description = "Copy the focused document pane's .docx into ~/Downloads, beside any file of the same name, and show it in Finder.",
+  category    = "Docx",
+  keywords    = "word docx react-docx save download export copy",
+  run         = function(ctx)
+    if ctx.block_id == nil then error("focus a document pane first", 0) end
+    local path = trim(run_rex_docx({ rex_docx, "save", "-b", ctx.block_id }, 15))
+    rex.exec({ "/usr/bin/open", "-R", path }, { timeout = 5 })
+    return { path = path }
   end,
 }
 
@@ -140,3 +186,5 @@ rex.action{
 
 rex.bind("shift+cmd+d", "docx_open")
 rex.bind("shift+cmd+e", "docx_send")
+rex.bind("shift+cmd+s", "docx_save")
+rex.bind("shift+cmd+n", "docx_new")

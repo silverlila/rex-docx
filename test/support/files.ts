@@ -24,9 +24,10 @@ export function tempCopy(fixture: string): string {
 
 export type CliResult = { readonly code: number; readonly stdout: string; readonly stderr: string };
 
-export async function rexDocx(args: readonly string[], cwd: string): Promise<CliResult> {
+/** Runs the CLI in `cwd`, with `env` laid over this process's environment. */
+export async function rexDocx(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv = {}): Promise<CliResult> {
   try {
-    const { stdout, stderr } = await promisify(execFile)(BIN, [...args], { cwd });
+    const { stdout, stderr } = await promisify(execFile)(BIN, [...args], { cwd, env: { ...process.env, ...env } });
     return { code: 0, stdout, stderr };
   } catch (error) {
     if (!isExecError(error)) throw error;

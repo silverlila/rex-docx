@@ -1,19 +1,26 @@
-import { realpathSync, writeFileSync } from "node:fs";
-import { basename, dirname, extname, join } from "node:path";
+import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, extname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { renderToBuffer } from "@react-docx/core";
 import { convertDocx, formatDiagnostic } from "./convert.ts";
 import { evaluateInPage } from "./devtools.ts";
 import { DocumentError, formatDocumentError, loadTree } from "./load.ts";
 import { documentModule, openDocument } from "./open.ts";
+import { outputPath, saveCopy, writeDocument } from "./output.ts";
 import { showInPane } from "./pane.ts";
 import { agentMessage, findPane, formatPages, formatSelection, readPages, readSelection } from "./read.ts";
 import { livePanes, panesDirectory, recordPaneFailure, type Pane } from "./registry.ts";
 import { servePreview } from "./serve.ts";
+import { newDocument, templateNames } from "./templates.ts";
 
 const USAGE = `usage:
+  rex-docx new TEMPLATE [FILE]           copy a template to FILE (default TEMPLATE.tsx, here); print FILE.
+                                         The templates: ${templateNames().join(", ")}
+  rex-docx templates                     list the templates
   rex-docx convert FILE.docx             write FILE.tsx and its assets/ beside FILE.docx; print the .tsx path
-  rex-docx render FILE.tsx [--out PATH]  write the document (default FILE.edited.docx); print its path
+  rex-docx render FILE.tsx [--out PATH]  write the document; print its path. The default is FILE.docx, or
+                                         FILE.edited.docx when a FILE.docx that rex-docx did not write is there
   rex-docx serve FILE [--port N] [--out PATH]
                                          preview FILE (.docx, converted first, or .tsx) live on 127.0.0.1,
                                          writing the document on every change; print the URL
@@ -26,6 +33,8 @@ const USAGE = `usage:
   rex-docx text [-b BLOCK]               print the document's file name and module, then its text by page
   rex-docx selection [-b BLOCK]          print the tree path the selection starts in, then the selected text
   rex-docx quote [-b BLOCK]              print the selection as docx_send pastes it into an agent's prompt
+  rex-docx save [PATH] [-b BLOCK]        copy the pane's document to PATH, or into a directory (default
+                                         ~/Downloads) without replacing a file there; print where
   rex-docx eval EXPR [-b BLOCK]          evaluate a JavaScript expression in the page; print its value as JSON
 
 The pane is -b BLOCK, or else the only document pane in $REX_SESSION.
@@ -37,6 +46,8 @@ type OptionName = "out" | "port" | "block" | "focus";
 
 /** The options each command takes; any other given to it is a usage error. */
 const COMMAND_OPTIONS = {
+  new: [],
+  templates: [],
   convert: [],
   render: ["out"],
   serve: ["out", "port"],
@@ -46,6 +57,7 @@ const COMMAND_OPTIONS = {
   text: ["block"],
   selection: ["block"],
   quote: ["block"],
+  save: ["block"],
   eval: ["block"],
 } as const satisfies Record<string, readonly OptionName[]>;
 
@@ -53,10 +65,6 @@ type Command = keyof typeof COMMAND_OPTIONS;
 
 function isCommand(name: string): name is Command {
   return Object.hasOwn(COMMAND_OPTIONS, name);
-}
-
-export function outputPath(tsx: string): string {
-  return join(dirname(tsx), `${basename(tsx, extname(tsx))}.edited.docx`);
 }
 
 /** Converts the .docx, printing what the conversion could not keep to stderr, and returns the .tsx. */
@@ -74,7 +82,7 @@ function convert(docx: string): void {
 
 async function render(tsx: string, out: string | undefined): Promise<void> {
   const path = out ?? outputPath(tsx);
-  writeFileSync(path, await renderToBuffer(await loadTree(tsx)));
+  writeDocument(path, await renderToBuffer(await loadTree(tsx)));
   console.log(path);
 }
 
@@ -140,6 +148,10 @@ async function quote(block: string | undefined): Promise<void> {
   process.stdout.write(agentMessage({ pane, selection: await readSelection(pane) }));
 }
 
+function save(to: string | undefined, block: string | undefined): void {
+  console.log(saveCopy({ from: documentPane(block).out, to: to ?? join(homedir(), "Downloads") }));
+}
+
 async function evaluate(expression: string, block: string | undefined): Promise<void> {
   const { devtoolsPort: port } = documentPane(block);
   console.log(JSON.stringify((await evaluateInPage({ port, expression })) ?? null, null, 2));
@@ -157,6 +169,10 @@ function oneFile(positionals: readonly string[], name = "FILE"): string {
   if (file === undefined) throw new UsageError(`missing ${name}`);
   if (rest.length > 0) throw new UsageError(`unexpected argument ${rest[0]}`);
   return file;
+}
+
+function atMost(count: number, positionals: readonly string[]): void {
+  if (positionals.length > count) throw new UsageError(`unexpected argument ${positionals[count]}`);
 }
 
 function noArguments(positionals: readonly string[]): void {
@@ -187,6 +203,17 @@ async function run(args: readonly string[]): Promise<void> {
     if (values[name] !== undefined && !allowed.includes(name)) throw new UsageError(`${command} takes no --${name}`);
   }
   switch (command) {
+    case "new": {
+      const [template, file] = files;
+      if (template === undefined) throw new UsageError("missing TEMPLATE");
+      atMost(2, files);
+      console.log(newDocument({ template, file }));
+      return;
+    }
+    case "templates":
+      noArguments(files);
+      console.log(templateNames().join("\n"));
+      return;
     case "convert":
       return convert(oneFile(files));
     case "render":
@@ -209,6 +236,9 @@ async function run(args: readonly string[]): Promise<void> {
     case "quote":
       noArguments(files);
       return quote(values.block);
+    case "save":
+      atMost(1, files);
+      return save(files[0], values.block);
     case "eval":
       return evaluate(oneFile(files, "EXPR"), values.block);
     default: {

@@ -71,7 +71,7 @@ describe("rex-docx render", () => {
 
     expect(result).toMatchObject({ code: 0, stdout: "elsewhere.docx\n" });
     expect(existsSync(join(directory, "elsewhere.docx"))).toBe(true);
-    expect(existsSync(join(directory, "doc.edited.docx"))).toBe(false);
+    expect(existsSync(join(directory, "doc.docx"))).toBe(false);
   });
 
   it("renders a component that uses a hook", async () => {
@@ -80,7 +80,7 @@ describe("rex-docx render", () => {
     const result = await rexDocx(["render", "doc.tsx"], directory);
 
     expect(result.code).toBe(0);
-    expect(treeText(readDocument(join(directory, "doc.edited.docx")))).toBe("Text from a hook");
+    expect(treeText(readDocument(join(directory, "doc.docx")))).toBe("Text from a hook");
   });
 
   it("exits 1 on a syntax error, naming the file and line", async () => {
@@ -91,7 +91,7 @@ describe("rex-docx render", () => {
     expect(result.code).toBe(1);
     expect(result.stdout).toBe("");
     expect(result.stderr).toMatch(/doc\.tsx:6:\d+: .+\n$/);
-    expect(existsSync(join(directory, "doc.edited.docx"))).toBe(false);
+    expect(existsSync(join(directory, "doc.docx"))).toBe(false);
   });
 
   it("exits 1 when a component throws, naming the line that threw", async () => {
@@ -118,7 +118,7 @@ describe("rex-docx usage", () => {
     const result = await rexDocx(["--help"], tempDirectory());
 
     expect(result.code).toBe(0);
-    expect(result.stdout).toMatch(/^usage:\n {2}rex-docx convert FILE\.docx/);
+    expect(result.stdout).toMatch(/^usage:\n {2}rex-docx new TEMPLATE \[FILE\]/);
   });
 
   it("prints usage to stderr and exits 2 with no arguments", async () => {
