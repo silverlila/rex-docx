@@ -15,11 +15,11 @@ which Word ignores.
 
 ## Install
 
-Runs on macOS, in Rex. Building it from source needs Bun 1.4, pnpm, Rex, and Xcode's command-line tools
+Runs on macOS, in Rex. Building it from source needs Bun 1.4, Rex, and Xcode's command-line tools
 (`xcode-select --install`), whose `swiftc` compiles the preview window.
 
 ```sh
-pnpm install
+bun install
 ./install.sh
 ```
 
@@ -44,9 +44,10 @@ needs installing beside the document.
 ## Development
 
 ```sh
-bun test           # the tests, run from source
-pnpm type-check    # tsc over src, templates and test, and over the page with the DOM types
-bun run build      # dist/rex-docx
+bun install           # the dependencies, from bun.lock
+bun test              # the tests, run from source
+bun run type-check    # tsc over src, templates and test, and over the page with the DOM types
+bun run build         # dist/rex-docx
 ```
 
 ## Commands
