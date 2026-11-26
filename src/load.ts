@@ -33,9 +33,14 @@ export function formatDocumentError(error: Pick<DocumentError, "file" | "line" |
   return `${at}: ${error.message}`;
 }
 
+/** How long a render may take before its Worker is ended, so a module that loops forever or awaits a
+ *  promise that never settles cannot hang a pane or `rex-docx render`. */
+const RENDER_LIMIT_SECONDS = 10;
+
 export async function loadTree(file: string): Promise<DocumentNode> {
   const source = resolve(file);
   const worker = new Worker(WORKER);
+  let limit: Timer | undefined;
   try {
     return await new Promise<DocumentNode>((resolveTree, reject) => {
       worker.onmessage = (event: MessageEvent<Reply>) => {
@@ -45,9 +50,14 @@ export async function loadTree(file: string): Promise<DocumentNode> {
         else reject(new DocumentError(reply.failure));
       };
       worker.onerror = (event) => reject(new DocumentError({ file: source, line: null, column: null, message: event.message }));
+      limit = setTimeout(() => {
+        const message = `the document did not finish rendering within ${RENDER_LIMIT_SECONDS}s`;
+        reject(new DocumentError({ file: source, line: null, column: null, message }));
+      }, RENDER_LIMIT_SECONDS * 1000);
       worker.postMessage(source);
     });
   } finally {
+    clearTimeout(limit);
     worker.terminate();
   }
 }

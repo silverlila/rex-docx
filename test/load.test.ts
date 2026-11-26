@@ -122,6 +122,23 @@ export default <Document><Section><Paragraph><TextRun text={here} /></Paragraph>
     expect(error).toEqual({ file, line: 1, column: 11, message: "boom" });
   });
 
+  it(
+    "gives up on a module that never finishes rendering after 10 seconds, and loads the next one",
+    async () => {
+      const directory = tempDirectory();
+      const endless = join(directory, "endless.tsx");
+      writeFileSync(endless, `while (true) {}\n\nexport default null;\n`);
+      const good = join(directory, "good.tsx");
+      writeFileSync(good, documentSaying("After the endless one"));
+
+      const error = await failure(loadTree(endless));
+
+      expect(error).toEqual({ file: endless, line: null, column: null, message: "the document did not finish rendering within 10s" });
+      expect(treeText(await loadTree(good))).toBe("After the endless one");
+    },
+    20_000,
+  );
+
   it("passes what the module prints to this program's console, which a pane sends to its log", async () => {
     const file = join(tempDirectory(), "doc.tsx");
     writeFileSync(file, `${documentSaying("Printed")}console.log("rendering", 2, { pages: 1 });\n`);
