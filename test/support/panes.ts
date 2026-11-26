@@ -17,7 +17,7 @@ export function paneEntry(tsx: string, overrides: Partial<Pane> = {}): Pane {
     tsx,
     out: tsx.replace(/\.tsx$/, ".edited.docx"),
     url: "http://127.0.0.1:4321/",
-    devtoolsPort: 6000,
+    evalPort: 6000,
     log: "/dev/null",
     pid: process.pid,
     rex: { session: "session:test", block: "block:shown" },

@@ -1,5 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
-import type * as DevTools from "../src/devtools.ts";
+import type * as Evaluate from "../src/evaluate.ts";
 import { agentMessage, findPane, formatPages, formatSelection, readPages } from "../src/read.ts";
 import { recordPane } from "../src/registry.ts";
 import { tempDirectory } from "./support/files.ts";
@@ -7,8 +7,8 @@ import { exitedPid, paneEntry } from "./support/panes.ts";
 
 const resume = paneEntry("/docs/resume.tsx", { file: "/docs/resume.docx" });
 
-const evaluateInPage = mock<typeof DevTools.evaluateInPage>(async () => expect.unreachable("the page was read without an answer set up"));
-mock.module("../src/devtools.ts", () => ({ evaluateInPage }));
+const evaluateInPage = mock<typeof Evaluate.evaluateInPage>(async () => expect.unreachable("the page was read without an answer set up"));
+mock.module("../src/evaluate.ts", () => ({ evaluateInPage }));
 
 describe("finding the pane to read", () => {
   /** A registry of up to two live panes. Entries are keyed by pid, so the second borrows the pid of

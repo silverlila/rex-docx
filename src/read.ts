@@ -4,7 +4,7 @@
  *  in `data-docx-path`. */
 
 import { basename } from "node:path";
-import { evaluateInPage } from "./devtools.ts";
+import { evaluateInPage } from "./evaluate.ts";
 import { livePanes, type Pane } from "./registry.ts";
 
 /** The pane `block` names, or else the only document pane in `session` (in any session when none is given). */
@@ -48,7 +48,7 @@ const PAGE_VIEW = `({
 const SELECTION = "rexDocxSelection()";
 
 export async function readPages(pane: Pane): Promise<PageView> {
-  const view = await evaluateInPage({ port: pane.devtoolsPort, expression: PAGE_VIEW });
+  const view = await evaluateInPage({ port: pane.evalPort, expression: PAGE_VIEW });
   if (!isRecord(view) || !isStringOrNull(view.error) || !Array.isArray(view.pages) || !view.pages.every(isPageText)) {
     throw new Error(`unexpected page contents: ${JSON.stringify(view)}`);
   }
@@ -57,7 +57,7 @@ export async function readPages(pane: Pane): Promise<PageView> {
 
 /** The selection, or null when nothing is selected. */
 export async function readSelection(pane: Pane): Promise<SelectedText | null> {
-  const selection = await evaluateInPage({ port: pane.devtoolsPort, expression: SELECTION });
+  const selection = await evaluateInPage({ port: pane.evalPort, expression: SELECTION });
   if (selection === null) return null;
   if (!isRecord(selection) || typeof selection.text !== "string" || !isStringOrNull(selection.path)) {
     throw new Error(`unexpected selection: ${JSON.stringify(selection)}`);

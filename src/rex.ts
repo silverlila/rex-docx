@@ -22,7 +22,7 @@ const INSTALLED_REX = join(
   "Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex",
 );
 
-function rexProgram(): string {
+export function rexProgram(): string {
   const onPath = (process.env.PATH ?? "")
     .split(delimiter)
     .filter((directory) => directory !== "")

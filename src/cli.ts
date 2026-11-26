@@ -4,7 +4,7 @@ import { basename, extname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { renderToBuffer } from "@react-docx/core";
 import { convertDocx, formatDiagnostic } from "./convert.ts";
-import { evaluateInPage } from "./devtools.ts";
+import { evaluateInPage } from "./evaluate.ts";
 import { DocumentError, formatDocumentError, loadTree } from "./load.ts";
 import { documentModule, openDocument } from "./open.ts";
 import { outputPath, saveCopy, writeDocument } from "./output.ts";
@@ -160,7 +160,7 @@ function save(to: string | undefined, block: string | undefined): void {
 }
 
 async function evaluate(expression: string, block: string | undefined): Promise<void> {
-  const { devtoolsPort: port } = documentPane(block);
+  const { evalPort: port } = documentPane(block);
   console.log(JSON.stringify((await evaluateInPage({ port, expression })) ?? null, null, 2));
 }
 

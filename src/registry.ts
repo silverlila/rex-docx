@@ -15,9 +15,9 @@ export type Pane = {
   readonly out: string;
   /** The preview page. */
   readonly url: string;
-  /** Ladybird's DevTools port, through which the page can be read. */
-  readonly devtoolsPort: number;
-  /** Where the pane's server writes its diagnostics, since the terminal belongs to Ladybird. */
+  /** Where the pane evaluates JavaScript in its page (see evaluate.ts). */
+  readonly evalPort: number;
+  /** Where the pane's server writes its diagnostics, since the preview window covers its terminal. */
   readonly log: string;
   readonly pid: number;
   /** The Rex pane it runs in, or null when it was started outside Rex. */
@@ -160,19 +160,19 @@ function isRunning(pid: number): boolean {
 function parsePane(path: string): Pane {
   const value: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!isRecord(value)) throw new Error(`${path}: not a pane entry`);
-  const { file, tsx, out, url, devtoolsPort, log, pid, rex } = value;
+  const { file, tsx, out, url, evalPort, log, pid, rex } = value;
   if (
     typeof file !== "string" ||
     typeof tsx !== "string" ||
     typeof out !== "string" ||
     typeof url !== "string" ||
-    typeof devtoolsPort !== "number" ||
+    typeof evalPort !== "number" ||
     typeof log !== "string" ||
     typeof pid !== "number"
   ) {
     throw new Error(`${path}: not a pane entry`);
   }
-  return { file, tsx, out, url, devtoolsPort, log, pid, rex: parseRex(path, rex) };
+  return { file, tsx, out, url, evalPort, log, pid, rex: parseRex(path, rex) };
 }
 
 function parseRex(path: string, value: unknown): Pane["rex"] {

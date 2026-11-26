@@ -1,20 +1,18 @@
-/** `rex-docx pane`: the preview page in Ladybird's terminal mode, which draws it into this terminal as
- *  images. Ladybird gets the terminal; this process keeps the preview server and is recorded in the
- *  registry while Ladybird runs. Whichever ends first ends the other. */
+/** `rex-docx pane`: the preview page in a WebKit window that macOS keeps over this Rex pane
+ *  (webkit/preview.swift). This process keeps the preview server, passes the expressions `rex-docx text`
+ *  and `selection` send to its eval port on to the window, and is recorded in the registry while the
+ *  window runs. Whichever ends first ends the other. */
 
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { Console } from "node:console";
 import { createWriteStream } from "node:fs";
-import { createServer } from "node:net";
+import { createServer } from "node:http";
+import { constants } from "node:os";
+import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
-import { constants, homedir } from "node:os";
-import { join } from "node:path";
-import { evaluateInPage } from "./devtools.ts";
 import { forgetPane, logPath, recordPane } from "./registry.ts";
+import { rexProgram } from "./rex.ts";
 
-const LADYBIRD = "/Applications/Ladybird.app/Contents/MacOS/Ladybird";
-/** browser.lua's profile, so document panes and browser panes share settings. */
-const PROFILE = join(homedir(), ".local", "share", "rex-browser");
 const STOPPING_SIGNALS = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
 const DRAW_TIMEOUT_MS = 20_000;
 
@@ -26,35 +24,84 @@ export type PaneDocument = {
   readonly url: string;
 };
 
-/** Runs Ladybird on the page until it exits and resolves with its exit status. From the moment Ladybird
- *  starts, the console writes to the pane's log, since anything printed would draw over the page. */
+/** What the page answered: the expression's value, or the message of what it threw. */
+type Answer = { readonly ok?: unknown; readonly error?: string };
+
+/** Runs the preview window on the page until it exits and resolves with its exit status. Once the page
+ *  has drawn, the console writes to the pane's log, since the window covers this terminal. */
 export async function showInPane({ document, panes }: { readonly document: PaneDocument; readonly panes: string }): Promise<number> {
-  const devtoolsPort = await freePort();
-  const ladybird = spawn(
-    LADYBIRD,
-    ["--headless=terminal", "--device-pixel-ratio=2", `--profile-path=${PROFILE}`, `--devtools=${devtoolsPort}`, document.url],
-    { stdio: "inherit" },
-  );
+  // Imported here, so only a pane needs dist/rex-docx-preview.bin built.
+  const { previewWindowProgram } = await import("./preview-window.ts");
+  const program = await previewWindowProgram();
+  const window = spawn(program, [document.url], {
+    stdio: ["pipe", "pipe", "inherit"],
+    env: { ...process.env, REX_DOCX_REX: rexProgram() },
+  });
   await new Promise<void>((resolve, reject) => {
-    ladybird.once("spawn", resolve);
-    ladybird.once("error", (error) => reject(new Error(`could not start ${LADYBIRD}: ${error.message}`)));
+    window.once("spawn", resolve);
+    window.once("error", (error) => reject(new Error(`could not start the preview window: ${error.message}`)));
   });
 
   process.on("exit", () => {
-    ladybird.kill();
+    window.kill();
     forgetPane(panes, process.pid);
   });
   for (const signal of STOPPING_SIGNALS) process.on(signal, () => process.exit(128 + constants.signals[signal]));
 
+  const evaluate = evaluator(window);
   // Recorded once the page has drawn, so the `rex-docx open` waiting on this pane returns a usable one.
-  await drawn(devtoolsPort, DRAW_TIMEOUT_MS);
+  await drawn(window, evaluate, DRAW_TIMEOUT_MS);
+  const evalPort = await serveEvaluation(evaluate);
   const log = logPath(panes, process.pid);
-  recordPane(panes, { ...document, devtoolsPort, log, pid: process.pid, rex: rexPane(process.env) });
+  recordPane(panes, { ...document, evalPort, log, pid: process.pid, rex: rexPane(process.env) });
   logToStream(createWriteStream(log, { flags: "a" }));
 
   return new Promise((resolve) => {
-    ladybird.once("exit", (code, signal) => resolve(code ?? 128 + (signal === null ? 0 : constants.signals[signal])));
+    window.once("exit", (code, signal) => resolve(code ?? 128 + (signal === null ? 0 : constants.signals[signal])));
   });
+}
+
+/** Sends each expression to the window as a JSON line, and matches the lines it answers with by id. */
+function evaluator(window: ChildProcess): (expression: string) => Promise<Answer> {
+  if (window.stdin === null || window.stdout === null) throw new Error("the preview window has no stdin or stdout");
+  const stdin = window.stdin;
+  const waiting = new Map<number, (answer: Answer) => void>();
+  let next = 0;
+  createInterface({ input: window.stdout }).on("line", (line) => {
+    const reply: unknown = JSON.parse(line);
+    if (!isRecord(reply) || typeof reply.id !== "number") throw new Error(`unexpected line from the preview window: ${line}`);
+    const answer = waiting.get(reply.id);
+    waiting.delete(reply.id);
+    if (typeof reply.error === "string") answer?.({ error: reply.error });
+    else answer?.(typeof reply.json === "string" ? { ok: JSON.parse(reply.json) } : {});
+  });
+  return (expression) => {
+    const id = ++next;
+    return new Promise((resolve) => {
+      waiting.set(id, resolve);
+      stdin.write(`${JSON.stringify({ id, expression })}\n`);
+    });
+  };
+}
+
+/** Answers each POST on a port of its own with what the page made of the expression in its body. */
+async function serveEvaluation(evaluate: (expression: string) => Promise<Answer>): Promise<number> {
+  const server = createServer(async (request, response) => {
+    if (request.method !== "POST") {
+      response.writeHead(405).end();
+      return;
+    }
+    let expression = "";
+    for await (const chunk of request) expression += chunk;
+    response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(await evaluate(expression)));
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error(`the eval server has no TCP address (${address})`);
+  return address.port;
 }
 
 /** React renders in load.ts's Worker, which keeps its own console and passes what it prints here, so
@@ -71,24 +118,16 @@ function rexPane(env: NodeJS.ProcessEnv): { session: string; block: string } | n
 /** A drawn page shows the document's pages, or the error bar when its first render failed. */
 const DRAWN = `document.querySelector("[data-docx-page], [role=alert]") !== null`;
 
-/** Resolves once the page in Ladybird has drawn, asking through its DevTools port, which opens a moment
- *  after Ladybird starts; fails after `timeoutMs`. */
-async function drawn(port: number, timeoutMs: number): Promise<void> {
+/** Resolves once the page in the window has drawn; fails when the window exits first, or after `timeoutMs`. */
+async function drawn(window: ChildProcess, evaluate: (expression: string) => Promise<Answer>, timeoutMs: number): Promise<void> {
   const deadline = Date.now() + timeoutMs;
-  while ((await evaluateInPage({ port, expression: DRAWN }).catch(() => false)) !== true) {
-    if (Date.now() > deadline) throw new Error(`Ladybird did not draw the page within ${timeoutMs / 1000}s`);
+  while ((await evaluate(DRAWN)).ok !== true) {
+    if (window.exitCode !== null) throw new Error(`the preview window exited with status ${window.exitCode}`);
+    if (Date.now() > deadline) throw new Error(`the preview window did not draw the page within ${timeoutMs / 1000}s`);
     await sleep(100);
   }
 }
 
-async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
-  });
-  const address = server.address();
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-  if (address === null || typeof address === "string") throw new Error(`a probe socket has no TCP address (${address})`);
-  return address.port;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
