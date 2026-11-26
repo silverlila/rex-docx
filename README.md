@@ -108,6 +108,7 @@ To publish a release, set `version` in `package.json` and push a tag `v<version>
 | `rex-docx agent setup` | Install that skill for each coding agent found: Claude Code when `~/.claude` exists, Codex when `~/.codex` exists. Prints one line per agent: installed, updated, already current, or left alone. |
 | `rex-docx rex install` | Set up the Rex plugin and its keys (see Install); print what changed. |
 | `rex-docx rex uninstall` | Remove the plugin and the block that loads it from Rex's config, and reload it. |
+| `rex-docx upgrade` | Replace this installed rex-docx with the newest release for this Mac's chip, once the archive matches its checksum in the release's `SHA256SUMS` and the new rex-docx runs, then run its `rex install`; print the version it moved to, or that this is already the newest. A failed download or checksum changes nothing. Refused when run from source, when Homebrew installed it (use `brew upgrade`), and while `repository` is the placeholder. `REX_DOCX_RELEASES_URL` downloads from elsewhere, as for the installer. |
 | `rex-docx pane FILE` | What a document pane runs: the preview server, and a WebKit window that macOS keeps over the pane, drawing the page. Exits 1 outside a Rex pane. |
 | `rex-docx --version` | Print the version. |
 

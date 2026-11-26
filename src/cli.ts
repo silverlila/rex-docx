@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { renderToBuffer } from "@react-docx/core";
 import { setupAgents, skillText } from "./agent.ts";
 import { convertDocx, formatDiagnostic } from "./convert.ts";
-import { packageVersion } from "./embedded.ts" with { type: "macro" };
+import { packageRepository, packageVersion } from "./embedded.ts" with { type: "macro" };
 import { evaluateInPage } from "./evaluate.ts";
 import { DocumentError, formatDocumentError, loadTree } from "./load.ts";
 import { documentModule, openDocument } from "./open.ts";
@@ -16,6 +16,7 @@ import { agentMessage, findPane, formatPages, formatSelection, readPages, readSe
 import { livePanes, panesDirectory, recordPaneFailure, type Pane } from "./registry.ts";
 import { servePreview } from "./serve.ts";
 import { newDocument, templateNames } from "./templates.ts";
+import { releasesUrl, thisChip, upgrade } from "./upgrade.ts";
 
 const USAGE = `usage:
   rex-docx new TEMPLATE [FILE]           copy a template to FILE (default TEMPLATE.tsx, here); print FILE.
@@ -49,6 +50,9 @@ const USAGE = `usage:
                                          loads it; check the config, putting it back if Rex finds errors,
                                          and reload it; print what changed
   rex-docx rex uninstall                 remove that block and the plugin, and reload Rex's config
+  rex-docx upgrade                       replace this installed rex-docx with the newest release, once it
+                                         matches its checksum, then run its rex install; print the version
+                                         it moved to, or that this is already the newest
 
 The pane is -b BLOCK, or else the only document pane in $REX_SESSION.
   rex-docx --help                        print this help
@@ -75,6 +79,7 @@ const COMMAND_OPTIONS = {
   eval: ["block"],
   agent: [],
   rex: [],
+  upgrade: [],
 } as const satisfies Record<string, readonly OptionName[]>;
 
 type Command = keyof typeof COMMAND_OPTIONS;
@@ -189,10 +194,15 @@ function agent(positionals: readonly string[]): void {
   else throw new UsageError(action === undefined ? "missing skill or setup" : `unknown agent command ${action}`);
 }
 
-/** This rex-docx, as one program: the compiled binary, whose modules live under /$bunfs/, or else
+/** Whether this rex-docx is the compiled binary, whose modules live under /$bunfs/, rather than
  *  bin/rex-docx run from source. */
+function isCompiled(): boolean {
+  return Bun.main.startsWith("/$bunfs/");
+}
+
+/** This rex-docx, as one program: the compiled binary, or else bin/rex-docx. */
 function thisProgram(): string {
-  return Bun.main.startsWith("/$bunfs/") ? process.execPath : Bun.main;
+  return isCompiled() ? process.execPath : Bun.main;
 }
 
 async function rex(positionals: readonly string[]): Promise<void> {
@@ -202,6 +212,15 @@ async function rex(positionals: readonly string[]): Promise<void> {
   if (action === "install") console.log((await installPlugin({ config, program: thisProgram() })).join("\n"));
   else if (action === "uninstall") console.log((await uninstallPlugin(config)).join("\n"));
   else throw new UsageError(action === undefined ? "missing install or uninstall" : `unknown rex command ${action}`);
+}
+
+/** Only an installed release is upgraded: a checkout is updated from git and built again. */
+async function upgradeThis(): Promise<void> {
+  if (!isCompiled()) {
+    throw new Error("this rex-docx runs from source, and upgrade replaces an installed release; update the checkout and run ./install.sh");
+  }
+  const releases = releasesUrl({ repository: packageRepository(), env: process.env });
+  console.log((await upgrade({ program: process.execPath, current: packageVersion(), releases, arch: thisChip() })).join("\n"));
 }
 
 function portNumber(text: string | undefined): number {
@@ -297,6 +316,9 @@ async function run(args: readonly string[]): Promise<void> {
       return agent(files);
     case "rex":
       return rex(files);
+    case "upgrade":
+      noArguments(files);
+      return upgradeThis();
     default: {
       const unhandled: never = command;
       throw new Error(`unhandled command ${String(unhandled)}`);
