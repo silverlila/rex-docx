@@ -1,7 +1,8 @@
 /** The open document panes. Each `rex-docx pane` records itself as `<pid>.json` in one directory while
  *  it runs and removes the file on exit; a pane killed before it could is recognised by its dead pid. */
 
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -57,13 +58,92 @@ export function livePanes(directory: string): Pane[] {
   }
   return names
     .filter((name) => /^\d+\.json$/.test(name))
-    .map((name) => parsePane(join(directory, name)))
+    .flatMap((name) => readPane(join(directory, name)))
     .filter((pane) => isRunning(pane.pid))
     .sort((a, b) => a.pid - b.pid);
 }
 
+/** A pane that cannot start leaves why, keyed by its Rex block, for the `rex-docx open` waiting on it. */
+export function recordPaneFailure(directory: string, block: string, message: string): void {
+  mkdirSync(directory, { recursive: true });
+  const path = failurePath(directory, block);
+  writeFileSync(`${path}.tmp`, message);
+  renameSync(`${path}.tmp`, path);
+}
+
+/** The failure the pane in `block` recorded, removed as it is read; null when it recorded none. */
+export function takePaneFailure(directory: string, block: string): string | null {
+  const path = failurePath(directory, block);
+  try {
+    const message = readFileSync(path, "utf8");
+    rmSync(path, { force: true });
+    return message;
+  } catch (error) {
+    if (isErrorCode(error, "ENOENT")) return null;
+    throw error;
+  }
+}
+
+/** Claims the opening of a pane for the document `tsx`, so two `rex-docx open`s cannot both split one.
+ *  False while another running process holds the claim; a claim left by a dead process is taken over. */
+export function claimOpening(directory: string, tsx: string): boolean {
+  mkdirSync(directory, { recursive: true });
+  const path = openingPath(directory, tsx);
+  // Linking a written file into place creates the claim with its pid already in it, or fails.
+  const written = `${path}.${process.pid}.tmp`;
+  writeFileSync(written, String(process.pid));
+  try {
+    for (;;) {
+      try {
+        linkSync(written, path);
+        return true;
+      } catch (error) {
+        if (!isErrorCode(error, "EEXIST")) throw error;
+      }
+      const owner = readOwner(path);
+      if (owner !== null && isRunning(owner)) return false;
+      rmSync(path, { force: true });
+    }
+  } finally {
+    rmSync(written, { force: true });
+  }
+}
+
+export function releaseOpening(directory: string, tsx: string): void {
+  rmSync(openingPath(directory, tsx), { force: true });
+}
+
 function entryPath(directory: string, pid: number): string {
   return join(directory, `${pid}.json`);
+}
+
+function failurePath(directory: string, block: string): string {
+  return join(directory, `failed-${block.replace(/[^\w-]/g, "_")}.txt`);
+}
+
+function openingPath(directory: string, tsx: string): string {
+  return join(directory, `opening-${createHash("sha256").update(tsx).digest("hex").slice(0, 24)}`);
+}
+
+/** The pid in a claim file, or null when the file is gone or not yet written. */
+function readOwner(path: string): number | null {
+  try {
+    const pid = Number.parseInt(readFileSync(path, "utf8"), 10);
+    return Number.isNaN(pid) ? null : pid;
+  } catch (error) {
+    if (isErrorCode(error, "ENOENT")) return null;
+    throw error;
+  }
+}
+
+/** The entry, or none when its pane removed it between listing the directory and reading it. */
+function readPane(path: string): Pane[] {
+  try {
+    return [parsePane(path)];
+  } catch (error) {
+    if (isErrorCode(error, "ENOENT")) return [];
+    throw error;
+  }
 }
 
 function isRunning(pid: number): boolean {

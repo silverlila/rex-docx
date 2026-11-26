@@ -2,17 +2,35 @@ import { realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { openDocument } from "../src/open.ts";
-import { recordPane } from "../src/registry.ts";
+import { recordPane, recordPaneFailure } from "../src/registry.ts";
 import { focusPane, openPane } from "../src/rex.ts";
 import { tempDirectory } from "./support/files.ts";
 import { exitedPid, paneEntry } from "./support/panes.ts";
 
 vi.mock("../src/rex.ts", () => ({
   focusPane: vi.fn(async () => {}),
-  openPane: vi.fn(async () => "block:new"),
+  openPane: vi.fn(),
 }));
 
 const anchor = { session: "session:test", block: "block:agent" };
+
+/** What the new pane does once it is split: registers itself, or records why it could not start. */
+type Startup = { readonly kind: "starts" } | { readonly kind: "fails"; readonly message: string };
+
+/** Makes `openPane` behave like Rex splitting a `rex-docx pane`: each call returns a new block, whose
+ *  pane reports in to `panes` a little later. */
+function panesStartIn(panes: string, startup: Startup = { kind: "starts" }): void {
+  let opened = 0;
+  vi.mocked(openPane).mockImplementation(async ({ path }) => {
+    opened += 1;
+    const block = `block:new-${opened}`;
+    setTimeout(() => {
+      if (startup.kind === "fails") recordPaneFailure(panes, block, startup.message);
+      else recordPane(panes, paneEntry(path.replace(/\.docx$/, ".tsx"), { file: path, rex: { session: "session:test", block } }));
+    }, 50);
+    return block;
+  });
+}
 
 /** A folder holding report.docx and the report.tsx converted from it. */
 function documentFolder(): string {
@@ -24,7 +42,7 @@ function documentFolder(): string {
 
 beforeEach(() => {
   vi.mocked(focusPane).mockClear();
-  vi.mocked(openPane).mockClear();
+  vi.mocked(openPane).mockReset();
 });
 
 describe("rex-docx open", () => {
@@ -51,24 +69,36 @@ describe("rex-docx open", () => {
     expect(openPane).not.toHaveBeenCalled();
   });
 
-  it("opens a new pane beside the anchor for a document no pane shows", async () => {
+  it("opens a new pane beside the anchor for a document no pane shows, once that pane has started", async () => {
     const folder = documentFolder();
     const panes = tempDirectory();
     recordPane(panes, paneEntry(join(folder, "other.tsx")));
+    panesStartIn(panes);
 
     const block = await openDocument({ file: join(folder, "report.docx"), panes, anchor });
 
-    expect(block).toBe("block:new");
-    expect(openPane).toHaveBeenCalledWith({ path: join(folder, "report.docx"), anchor });
+    expect(block).toBe("block:new-1");
+    expect(openPane).toHaveBeenCalledWith({ path: join(folder, "report.docx"), anchor, focus: false });
     expect(focusPane).not.toHaveBeenCalled();
+  });
+
+  it("asks for the new pane to take focus when told to", async () => {
+    const folder = documentFolder();
+    const panes = tempDirectory();
+    panesStartIn(panes);
+
+    await openDocument({ file: join(folder, "report.docx"), panes, anchor, focus: true });
+
+    expect(openPane).toHaveBeenCalledWith({ path: join(folder, "report.docx"), anchor, focus: true });
   });
 
   it("opens a new pane when the pane that showed the document has exited", async () => {
     const folder = documentFolder();
     const panes = tempDirectory();
     recordPane(panes, paneEntry(join(folder, "report.tsx"), { pid: await exitedPid() }));
+    panesStartIn(panes);
 
-    expect(await openDocument({ file: join(folder, "report.docx"), panes, anchor })).toBe("block:new");
+    expect(await openDocument({ file: join(folder, "report.docx"), panes, anchor })).toBe("block:new-1");
     expect(focusPane).not.toHaveBeenCalled();
   });
 
@@ -76,12 +106,53 @@ describe("rex-docx open", () => {
     const folder = documentFolder();
     const panes = tempDirectory();
     recordPane(panes, paneEntry(join(folder, "report.tsx"), { rex: null }));
+    panesStartIn(panes);
 
-    expect(await openDocument({ file: join(folder, "report.docx"), panes, anchor })).toBe("block:new");
+    expect(await openDocument({ file: join(folder, "report.docx"), panes, anchor })).toBe("block:new-1");
   });
 
   it("refuses a file that does not exist, without touching Rex", async () => {
     await expect(openDocument({ file: join(tempDirectory(), "missing.docx"), panes: tempDirectory(), anchor })).rejects.toThrow(/missing\.docx/);
     expect(openPane).not.toHaveBeenCalled();
+  });
+
+  it("fails with the pane's own error when the new pane cannot start", async () => {
+    const folder = documentFolder();
+    const panes = tempDirectory();
+    panesStartIn(panes, { kind: "fails", message: "report.docx: not a Word document" });
+
+    await expect(openDocument({ file: join(folder, "report.docx"), panes, anchor })).rejects.toThrow("report.docx: not a Word document");
+  });
+
+  it("fails rather than wait forever for a pane that never reports in", async () => {
+    const folder = documentFolder();
+    const panes = tempDirectory();
+    vi.mocked(openPane).mockResolvedValue("block:silent");
+
+    await expect(openDocument({ file: join(folder, "report.docx"), panes, anchor, timeoutMs: 300 })).rejects.toThrow(/block:silent/);
+  });
+
+  it("opens one pane when the same document is opened twice at once", async () => {
+    const folder = documentFolder();
+    const panes = tempDirectory();
+    panesStartIn(panes);
+
+    const blocks = await Promise.all([
+      openDocument({ file: join(folder, "report.docx"), panes, anchor }),
+      openDocument({ file: join(folder, "report.tsx"), panes, anchor }),
+    ]);
+
+    expect(blocks).toEqual(["block:new-1", "block:new-1"]);
+    expect(openPane).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the document again after a failed start, rather than waiting on it", async () => {
+    const folder = documentFolder();
+    const panes = tempDirectory();
+    panesStartIn(panes, { kind: "fails", message: "boom" });
+    await expect(openDocument({ file: join(folder, "report.docx"), panes, anchor })).rejects.toThrow("boom");
+    panesStartIn(panes);
+
+    expect(await openDocument({ file: join(folder, "report.docx"), panes, anchor })).toBe("block:new-1");
   });
 });

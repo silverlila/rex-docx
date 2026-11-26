@@ -1,6 +1,10 @@
 /** The calls `rex-docx` makes to Rex, through the `rex` CLI. */
 
 import { execFile } from "node:child_process";
+import { accessSync, constants } from "node:fs";
+import { homedir } from "node:os";
+import { basename, delimiter, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 /** Where a new pane goes: beside `block` in `session`, or wherever Rex chooses for what is not given. */
@@ -11,28 +15,66 @@ export async function focusPane({ session, block }: { readonly session: string; 
   await rex(["focus", "-s", session, block]);
 }
 
-/** Runs the `docx_open` action from docx.lua, which splits a pane running `rex-docx pane PATH` beside
- *  the anchor without taking focus, and returns the new pane's block id. */
-export async function openPane({ path, anchor }: { readonly path: string; readonly anchor: Anchor }): Promise<string> {
+/** Where Rex installs its CLI. Rex puts it on the PATH of its terminals, but not of the actions it
+ *  runs, so the Shift+Cmd+D action's `rex-docx open` finds it here (as rex-browser does). */
+const INSTALLED_REX = join(
+  homedir(),
+  "Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex",
+);
+
+function rexProgram(): string {
+  const onPath = (process.env.PATH ?? "")
+    .split(delimiter)
+    .filter((directory) => directory !== "")
+    .map((directory) => join(directory, "rex"))
+    .find((candidate) => isExecutable(candidate));
+  return onPath ?? INSTALLED_REX;
+}
+
+function isExecutable(path: string): boolean {
+  try {
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** This program, which the new pane runs as `rex-docx pane PATH`. */
+const REX_DOCX = fileURLToPath(new URL("../bin/rex-docx", import.meta.url));
+
+/** Splits a pane running `rex-docx pane PATH` beside the anchor, labelled with the file's name, and
+ *  returns its block id. The pane's command runs in the login shell's environment, where node is found. */
+export async function openPane({ path, anchor, focus }: { readonly path: string; readonly anchor: Anchor; readonly focus: boolean }): Promise<string> {
   const stdout = await rex([
-    "do",
+    "split",
     ...(anchor.session === undefined ? [] : ["-s", anchor.session]),
     ...(anchor.block === undefined ? [] : ["-b", anchor.block]),
-    "docx_open",
-    "--args",
-    JSON.stringify({ path, focus: false }),
+    "--label",
+    basename(path),
+    `--focus=${focus}`,
     "--json",
+    "--",
+    REX_DOCX,
+    "pane",
+    path,
   ]);
   const result: unknown = JSON.parse(stdout);
-  if (typeof result !== "object" || result === null || !("block_id" in result) || typeof result.block_id !== "string") {
-    throw new Error(`docx_open returned no block_id: ${stdout.trim()} (is docx.lua loaded? run install.sh)`);
+  if (
+    typeof result !== "object" ||
+    result === null ||
+    !("block_ids" in result) ||
+    !Array.isArray(result.block_ids) ||
+    typeof result.block_ids[0] !== "string"
+  ) {
+    throw new Error(`rex split returned no block id: ${stdout.trim()}`);
   }
-  return result.block_id;
+  return result.block_ids[0];
 }
 
 async function rex(args: readonly string[]): Promise<string> {
   try {
-    const { stdout } = await promisify(execFile)("rex", [...args]);
+    const { stdout } = await promisify(execFile)(rexProgram(), [...args]);
     return stdout;
   } catch (error) {
     const stderr = typeof error === "object" && error !== null && "stderr" in error ? String(error.stderr).trim() : "";

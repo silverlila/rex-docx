@@ -1,8 +1,8 @@
 -- Word documents in a Rex pane. Shift+Cmd+D asks for a .docx (or the react-docx
 -- .tsx made from one) and opens a live preview of it in a pane beside the
 -- focused pane. The pane runs `rex-docx pane FILE`: a preview server, and
--- Ladybird's terminal mode drawing the page. `rex-docx open FILE` uses the same
--- action, after looking for a pane that already shows the document.
+-- Ladybird's terminal mode drawing the page. The action runs `rex-docx open`,
+-- which focuses a pane already showing the document instead.
 -- Shift+Cmd+E pastes the text selected in a document pane, with the .tsx it
 -- comes from and where in the document it starts, into a coding agent's prompt.
 
@@ -19,6 +19,19 @@ local function pane_dir(block_id)
     local dir = w.pwd:gsub("^file://[^/]*", "")
     return (dir:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end))
   end
+end
+
+-- Runs rex-docx and returns its stdout, or raises its error. Actions run with
+-- a PATH that has no node on it, so rex-docx runs in a login shell, which
+-- gives it the environment a pane's command gets.
+local function run_rex_docx(command, timeout)
+  local shell = os.getenv("SHELL") or "/bin/sh"
+  local argv = { shell, "-lc", 'exec "$0" "$@"' }
+  for _, word in ipairs(command) do table.insert(argv, word) end
+  local r, err = rex.exec(argv, { timeout = timeout })
+  if r == nil then error(err, 0) end
+  if not r.ok then error((r.stderr:gsub("%s+$", "")), 0) end
+  return r.stdout
 end
 
 local function absolute(path, block_id)
@@ -41,19 +54,16 @@ rex.action{
     if input == nil or input:match("^%s*$") then return end
     local path = absolute(input:match("^%s*(.-)%s*$"), ctx.block_id)
 
-    local pane, err = rex.session.new_split{
-      anchor_id = ctx.block_id,
-      direction = "horizontal",
-      side      = "after",
-      focus     = args.focus ~= false,
-      layout    = rex.layout.block{
-        flavor  = terminal .. ".shell",
-        label   = path:match("([^/]+)$"),
-        options = { command = { rex_docx, "pane", path } },
-      },
-    }
-    if err ~= nil then error(err, 0) end
-    return { block_id = pane.block_ids[1], path = path }
+    -- `rex-docx open` reuses a pane already showing the document, waits for a
+    -- new one to start, and fails with the pane's own error when it can't.
+    local command = { rex_docx, "open", path }
+    if ctx.block_id then
+      table.insert(command, "-b")
+      table.insert(command, ctx.block_id)
+    end
+    if args.focus ~= false then table.insert(command, "--focus") end
+    local block_id = run_rex_docx(command, 45)
+    return { block_id = (block_id:gsub("%s+$", "")), path = path }
   end,
 }
 
@@ -100,14 +110,8 @@ end
 
 -- `rex-docx quote` writes the message, with control characters already
 -- stripped from the document's text, so it cannot end the paste early.
--- Actions run with a PATH that has no node on it, so rex-docx runs in a login
--- shell, which gives it the environment a pane's command gets.
 local function selection_message(block_id)
-  local shell = os.getenv("SHELL") or "/bin/sh"
-  local r, err = rex.exec({ shell, "-lc", 'exec "$0" "$@"', rex_docx, "quote", "-b", block_id }, { timeout = 15 })
-  if r == nil then error(err, 0) end
-  if not r.ok then error((r.stderr:gsub("%s+$", "")), 0) end
-  return r.stdout
+  return run_rex_docx({ rex_docx, "quote", "-b", block_id }, 15)
 end
 
 rex.action{

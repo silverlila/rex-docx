@@ -23,7 +23,7 @@ pnpm install
 
 | Command | What it does |
 | --- | --- |
-| `rex-docx open FILE [-b BLOCK]` | Show FILE (`.docx` or `.tsx`) in a Rex pane: focus the pane already showing it, or split a new one beside BLOCK (default `$REX_BLOCK`) without taking focus. Prints the pane's block id. |
+| `rex-docx open FILE [-b BLOCK] [--focus]` | Show FILE (`.docx` or `.tsx`) in a Rex pane: focus the pane already showing it, or split a new one beside BLOCK (default `$REX_BLOCK`), without taking focus unless `--focus`. Waits for a new pane to start and prints its block id, or exits 1 with the pane's error. |
 | `rex-docx ls` | List the open document panes, one per line: block, file, output, URL. |
 | `rex-docx convert FILE.docx` | Write `FILE.tsx` and its `assets/` beside the `.docx`; print the `.tsx` path. An existing `.tsx` is kept. |
 | `rex-docx render FILE.tsx [--out PATH]` | Write the document, by default `FILE.edited.docx`; print its path. |
@@ -44,8 +44,9 @@ selected text into the coding agent's prompt, with the `.tsx` it comes from and 
 
 - **Edit the `.tsx`, never the `.docx`.** The `.tsx` is the source of truth. Opening `report.docx` when
   `report.tsx` already exists resumes that `.tsx` rather than converting again.
-- **Show the document with `rex-docx open report.docx`.** It prints the pane's block id; running it again
-  focuses the same pane instead of opening another.
+- **Show the document with `rex-docx open report.docx`.** It prints the pane's block id once the pane is
+  up, or exits 1 with the reason it could not start; running it again focuses the same pane instead of
+  opening another.
 - **The output lands in `report.edited.docx`**, beside the `.tsx`, after every edit that renders. An edit
   that fails to render keeps the last good preview and shows the error on the page.
 - `rex-docx ls` shows which documents are open, and where each one's output goes.

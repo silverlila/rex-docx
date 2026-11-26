@@ -8,7 +8,7 @@ import { DocumentError, formatDocumentError, loadTree } from "./load.ts";
 import { documentModule, openDocument } from "./open.ts";
 import { showInPane } from "./pane.ts";
 import { agentMessage, findPane, formatPages, formatSelection, readPages, readSelection } from "./read.ts";
-import { livePanes, panesDirectory, type Pane } from "./registry.ts";
+import { livePanes, panesDirectory, recordPaneFailure, type Pane } from "./registry.ts";
 import { servePreview } from "./serve.ts";
 
 const USAGE = `usage:
@@ -17,8 +17,10 @@ const USAGE = `usage:
   rex-docx serve FILE [--port N] [--out PATH]
                                          preview FILE (.docx, converted first, or .tsx) live on 127.0.0.1,
                                          writing the document on every change; print the URL
-  rex-docx open FILE [-b BLOCK]          show FILE in a Rex pane: focus the pane already showing it, or
-                                         split one beside BLOCK (default $REX_BLOCK); print its block
+  rex-docx open FILE [-b BLOCK] [--focus]
+                                         show FILE in a Rex pane: focus the pane already showing it, or
+                                         split one beside BLOCK (default $REX_BLOCK) and wait for it to
+                                         start; print its block. --focus moves focus to a new pane
   rex-docx ls                            list the open document panes: block, file, output, URL
   rex-docx pane FILE                     what an open pane runs: serve FILE and show it in Ladybird here
   rex-docx text [-b BLOCK]               print the document's file name and module, then its text by page
@@ -31,14 +33,14 @@ The pane is -b BLOCK, or else the only document pane in $REX_SESSION.
 
 class UsageError extends Error {}
 
-type OptionName = "out" | "port" | "block";
+type OptionName = "out" | "port" | "block" | "focus";
 
 /** The options each command takes; any other given to it is a usage error. */
 const COMMAND_OPTIONS = {
   convert: [],
   render: ["out"],
   serve: ["out", "port"],
-  open: ["block"],
+  open: ["block", "focus"],
   ls: [],
   pane: [],
   text: ["block"],
@@ -86,22 +88,29 @@ async function serve(file: string, port: number, out: string | undefined): Promi
   console.log(await servePreview({ tsx, out: out ?? outputPath(tsx), title: basename(file), port }));
 }
 
+/** A pane that cannot start records why for the `rex-docx open` waiting on it, since its terminal closes
+ *  with it. The server keeps this process alive, so the pane ends it once Ladybird has exited. */
 async function pane(file: string): Promise<never> {
-  const tsx = realpathSync(servedModule(file));
-  const out = outputPath(tsx);
-  const url = await servePreview({ tsx, out, title: basename(file), port: 0 });
-  const document = { file: realpathSync(file), tsx: documentModule(file), out, url };
-  // The server keeps this process alive, so the pane ends it once Ladybird has exited or failed to start.
-  const status = await showInPane({ document, panes: panesDirectory() }).catch((error: unknown) => {
-    console.error(`rex-docx: ${error instanceof Error ? error.message : String(error)}`);
+  const panes = panesDirectory();
+  const status = await showFile(file, panes).catch((error: unknown) => {
+    console.error(errorText(error));
+    if (process.env.REX_BLOCK !== undefined) recordPaneFailure(panes, process.env.REX_BLOCK, errorMessage(error));
     return 1;
   });
   process.exit(status);
 }
 
-async function open(file: string, block: string | undefined): Promise<void> {
+async function showFile(file: string, panes: string): Promise<number> {
+  const tsx = realpathSync(servedModule(file));
+  const out = outputPath(tsx);
+  const url = await servePreview({ tsx, out, title: basename(file), port: 0 });
+  const document = { file: realpathSync(file), tsx: documentModule(file), out, url };
+  return showInPane({ document, panes });
+}
+
+async function open(file: string, block: string | undefined, focus: boolean): Promise<void> {
   const anchor = { session: process.env.REX_SESSION, block: block ?? process.env.REX_BLOCK };
-  console.log(await openDocument({ file, panes: panesDirectory(), anchor }));
+  console.log(await openDocument({ file, panes: panesDirectory(), anchor, focus }));
 }
 
 function ls(): void {
@@ -162,6 +171,7 @@ async function run(args: readonly string[]): Promise<void> {
       out: { type: "string" },
       port: { type: "string" },
       block: { type: "string", short: "b" },
+      focus: { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -173,7 +183,7 @@ async function run(args: readonly string[]): Promise<void> {
   if (command === undefined) throw new UsageError("missing command");
   if (!isCommand(command)) throw new UsageError(`unknown command ${command}`);
   const allowed: readonly OptionName[] = COMMAND_OPTIONS[command];
-  for (const name of ["out", "port", "block"] as const) {
+  for (const name of ["out", "port", "block", "focus"] as const) {
     if (values[name] !== undefined && !allowed.includes(name)) throw new UsageError(`${command} takes no --${name}`);
   }
   switch (command) {
@@ -184,7 +194,7 @@ async function run(args: readonly string[]): Promise<void> {
     case "serve":
       return serve(oneFile(files), portNumber(values.port), values.out);
     case "open":
-      return open(oneFile(files), values.block);
+      return open(oneFile(files), values.block, values.focus === true);
     case "pane":
       return pane(oneFile(files));
     case "ls":
@@ -214,17 +224,24 @@ export async function main(args: readonly string[]): Promise<number> {
     await run(args);
     return 0;
   } catch (error) {
-    if (error instanceof DocumentError) {
-      console.error(formatDocumentError(error));
-      return 1;
-    }
     if (error instanceof UsageError || isParseArgsError(error)) {
       console.error(`rex-docx: ${error.message}\n${USAGE}`);
       return 2;
     }
-    console.error(`rex-docx: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(errorText(error));
     return 1;
   }
+}
+
+/** The error as the CLI prints it. */
+function errorText(error: unknown): string {
+  return error instanceof DocumentError ? formatDocumentError(error) : `rex-docx: ${errorMessage(error)}`;
+}
+
+/** The error without the CLI's prefix, which the `open` that reports it adds. */
+function errorMessage(error: unknown): string {
+  if (error instanceof DocumentError) return formatDocumentError(error);
+  return error instanceof Error ? error.message : String(error);
 }
 
 function isParseArgsError(error: unknown): error is Error {
