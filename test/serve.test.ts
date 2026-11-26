@@ -1,12 +1,13 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import type { DocumentNode, Node } from "@react-docx/core";
 import { decodeState, type PreviewState } from "../src/page/state.ts";
+import { eventually } from "./support/eventually.ts";
 import { readDocument, rexDocx, serveDocument, tempCopy, tempDirectory, treeText, type Served } from "./support/files.ts";
 
-const TIMEOUT_MS = 20_000;
+setDefaultTimeout(20_000);
 
 let served: Served | null = null;
 afterEach(() => {
@@ -88,7 +89,7 @@ function firstOfKind(node: DocumentNode | Node | string, kind: string): Node | n
 }
 
 describe("rex-docx serve", () => {
-  it("prints a 127.0.0.1 URL first and serves the page titled with the document's file name", { timeout: TIMEOUT_MS }, async () => {
+  it("prints a 127.0.0.1 URL first and serves the page titled with the document's file name", async () => {
     const { url } = await serve(["resume.docx"], tempCopy("resume.docx"));
 
     expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
@@ -100,7 +101,7 @@ describe("rex-docx serve", () => {
     expect((await script.text()).length).toBeGreaterThan(0);
   });
 
-  it("converts a .docx and serves its tree", { timeout: TIMEOUT_MS }, async () => {
+  it("converts a .docx and serves its tree", async () => {
     const { url } = await serve(["resume.docx"], tempCopy("resume.docx"));
 
     const state = await fetchState(url);
@@ -110,7 +111,7 @@ describe("rex-docx serve", () => {
     expect(treeText(state.tree ?? "")).toContain("JOHN DOE");
   });
 
-  it("sends an event after the .tsx is saved, and the new tree and the output .docx carry the edit", { timeout: TIMEOUT_MS }, async () => {
+  it("sends an event after the .tsx is saved, and the new tree and the output .docx carry the edit", async () => {
     const directory = tempCopy("resume.docx");
     const { url } = await serve(["resume.docx"], directory);
 
@@ -125,7 +126,7 @@ describe("rex-docx serve", () => {
     expect(treeText(readDocument(join(directory, "resume.edited.docx")))).toContain("JANE ROE");
   });
 
-  it("renders an edit saved while the first render is still running", { timeout: TIMEOUT_MS }, async () => {
+  it("renders an edit saved while the first render is still running", async () => {
     const directory = tempDirectory();
     const module = join(directory, "doc.tsx");
     // The first version says it has started rendering, then takes a second and a half to finish.
@@ -156,11 +157,11 @@ export default <Document><Section><Paragraph><TextRun text="Second draft" /></Pa
     for (const deadline = Date.now() + 5000; ; await sleep(100)) {
       const { tree } = await fetchState(url);
       if (tree !== null && treeText(tree) === "Second draft") break;
-      if (Date.now() > deadline) expect.fail(`the edit never rendered; the page still shows "${tree === null ? "" : treeText(tree)}"`);
+      if (Date.now() > deadline) expect.unreachable(`the edit never rendered; the page still shows "${tree === null ? "" : treeText(tree)}"`);
     }
   });
 
-  it("keeps the last good tree and reports a broken edit until the next good one", { timeout: TIMEOUT_MS }, async () => {
+  it("keeps the last good tree and reports a broken edit until the next good one", async () => {
     const directory = tempCopy("resume.docx");
     const tsx = join(directory, "resume.tsx");
     const served = await serve(["resume.docx"], directory);
@@ -174,7 +175,7 @@ export default <Document><Section><Paragraph><TextRun text="Second draft" /></Pa
 
     expect(broken.error).toMatchObject({ file: realpathSync(tsx), line: brokenLine });
     expect(treeText(broken.tree ?? "")).toContain("JOHN DOE");
-    await vi.waitFor(() => expect(served.stderr()).toMatch(new RegExp(`resume\\.tsx:${brokenLine}:\\d+: .+\\n`)));
+    await eventually(() => expect(served.stderr()).toMatch(new RegExp(`resume\\.tsx:${brokenLine}:\\d+: .+\\n`)));
 
     const fixed = await stateAfterEvents(
       served.url,
@@ -185,7 +186,7 @@ export default <Document><Section><Paragraph><TextRun text="Second draft" /></Pa
     expect(treeText(fixed.tree ?? "")).toContain("JANE ROE");
   });
 
-  it("serves image bytes that decode to the image files beside the .tsx", { timeout: TIMEOUT_MS }, async () => {
+  it("serves image bytes that decode to the image files beside the .tsx", async () => {
     const directory = tempCopy("newsletter.docx");
     const { url } = await serve(["newsletter.docx"], directory);
 
@@ -200,7 +201,7 @@ export default <Document><Section><Paragraph><TextRun text="Second draft" /></Pa
     expect(assets.some((bytes) => Buffer.compare(bytes, data) === 0)).toBe(true);
   });
 
-  it("reports a module that fails on the first render, with no tree yet", { timeout: TIMEOUT_MS }, async () => {
+  it("reports a module that fails on the first render, with no tree yet", async () => {
     const directory = tempDirectory();
     writeFileSync(join(directory, "doc.tsx"), "export default 42;\n");
     const served = await serve(["doc.tsx", "--out", "elsewhere.docx"], directory);
@@ -209,7 +210,7 @@ export default <Document><Section><Paragraph><TextRun text="Second draft" /></Pa
 
     expect(state.tree).toBeNull();
     expect(state.error?.message).toBe("the default export is neither a component nor an element");
-    await vi.waitFor(() => expect(served.stderr()).toMatch(/doc\.tsx: the default export is neither a component nor an element\n/));
+    await eventually(() => expect(served.stderr()).toMatch(/doc\.tsx: the default export is neither a component nor an element\n/));
   });
 
   it("rejects a --port that is not a port number", async () => {

@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import type { DocumentNode, Node } from "@react-docx/core";
 import { readDocument, rexDocx, tempCopy } from "./support/files.ts";
 

@@ -1,27 +1,24 @@
-/** The documents `rex-docx new` starts from: each `templates/<name>.tsx` in this repo, copied to
- *  wherever the user works. */
+/** The documents `rex-docx new` starts from: each `templates/<name>.tsx` in this repo, built into
+ *  rex-docx and copied to wherever the user works. */
 
-import { constants, copyFileSync, readdirSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { extname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { templateSources } from "./embedded.ts" with { type: "macro" };
 
-const TEMPLATES = fileURLToPath(new URL("../templates/", import.meta.url));
+const TEMPLATES: Record<string, string> = templateSources();
 
 export function templateNames(): string[] {
-  return readdirSync(TEMPLATES)
-    .filter((name) => name.endsWith(".tsx"))
-    .map((name) => name.slice(0, -".tsx".length))
-    .sort();
+  return Object.keys(TEMPLATES).sort();
 }
 
 /** Copies the template to `file` (default `<template>.tsx`; `.tsx` is added when it has no extension)
  *  and returns that path. Never overwrites a file. */
 export function newDocument({ template, file }: { readonly template: string; readonly file: string | undefined }): string {
-  const names = templateNames();
-  if (!names.includes(template)) throw new Error(`no template named ${template}; the templates are ${names.join(", ")}`);
+  const source = TEMPLATES[template];
+  if (source === undefined) throw new Error(`no template named ${template}; the templates are ${templateNames().join(", ")}`);
   const path = file === undefined ? `${template}.tsx` : extname(file) === "" ? `${file}.tsx` : file;
   try {
-    copyFileSync(`${TEMPLATES}${template}.tsx`, path, constants.COPYFILE_EXCL);
+    writeFileSync(path, source, { flag: "wx" });
   } catch (error) {
     if (isCode(error, "EEXIST")) throw new Error(`${path} already exists`);
     throw error;

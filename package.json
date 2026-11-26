@@ -8,29 +8,24 @@
     "rex-docx": "./bin/rex-docx"
   },
   "scripts": {
-    "test": "vitest run",
-    "type-check": "tsc --noEmit && tsc --noEmit -p src/page"
+    "test": "bun test",
+    "type-check": "tsc --noEmit && tsc --noEmit -p src/page",
+    "build": "bun build --compile src/main.ts src/load-worker.ts --outfile dist/rex-docx"
   },
   "dependencies": {
     "@react-docx/core": "^0.2.0",
     "docx": "^9.5.1",
-    "esbuild": "^0.28.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@types/bun": "^1.4.5",
     "@types/node": "^24.3.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "typescript": "^5.9.2",
-    "vitest": "3.2.4"
+    "typescript": "^5.9.2"
   },
   "engines": {
-    "node": ">=25"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild"
-    ]
+    "bun": ">=1.4"
   }
 }

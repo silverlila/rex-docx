@@ -1,5 +1,5 @@
-/** What a pane does with one document, run in plain Node because vitest's module loading hides the
- *  failure: render once, move the console to a log as the pane does when Ladybird starts, render again.
+/** What a pane does with one document, run in a process of its own, so the console it moves is not the
+ *  test runner's: render once, move the console to a log as the pane does when Ladybird starts, render again.
  *  Prints the second render's text, or exits 1 with its error. */
 
 import { PassThrough } from "node:stream";

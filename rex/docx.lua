@@ -24,8 +24,8 @@ local function pane_dir(block_id)
 end
 
 -- Runs rex-docx and returns its stdout, or raises its error. Actions run with
--- a PATH that has no node on it, so rex-docx runs in a login shell, which
--- gives it the environment a pane's command gets.
+-- a bare environment, so rex-docx runs in a login shell, which gives it the
+-- environment a pane's command gets.
 local function run_rex_docx(command, timeout)
   local shell = os.getenv("SHELL") or "/bin/sh"
   local argv = { shell, "-lc", 'exec "$0" "$@"' }

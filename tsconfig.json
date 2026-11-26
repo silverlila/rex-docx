@@ -11,8 +11,8 @@
     "strict": true,
     "skipLibCheck": true,
     "jsx": "react-jsx",
-    "types": ["node"]
+    "types": ["bun"]
   },
-  "include": ["src", "templates", "test", "vitest.config.ts"],
+  "include": ["src", "templates", "test"],
   "exclude": ["src/page"]
 }

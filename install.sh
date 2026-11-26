@@ -1,6 +1,7 @@
 #!/bin/sh
-# Installs rex-docx for this user: the command, the Rex plugin, and the line
-# that loads the plugin. Running it again changes nothing that is already done.
+# Installs rex-docx for this user: the command, compiled from this repo with
+# Bun, the Rex plugin, and the line that loads the plugin. Running it again
+# rebuilds the command and changes nothing else that is already done.
 set -eu
 
 repo=$(cd "$(dirname "$0")" && pwd -P)
@@ -21,7 +22,9 @@ link() {
   echo "linked $2 -> $1"
 }
 
-link "$repo/bin/rex-docx" "$bin"
+(cd "$repo" && bun run --silent build >/dev/null)
+echo "built $repo/dist/rex-docx"
+link "$repo/dist/rex-docx" "$bin"
 link "$repo/rex/docx.lua" "$plugin"
 
 if ! grep -qx 'require("docx")' "$init" 2>/dev/null; then

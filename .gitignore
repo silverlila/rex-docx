@@ -1,5 +1,5 @@
 node_modules/
-.cache/
+dist/
 
 # made by `rex-docx convert` and `rex-docx render` on the fixtures
 test/fixtures/*.tsx

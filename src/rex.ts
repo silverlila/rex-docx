@@ -40,11 +40,15 @@ function isExecutable(path: string): boolean {
   }
 }
 
-/** This program, which the new pane runs as `rex-docx pane PATH`. */
-const REX_DOCX = fileURLToPath(new URL("../bin/rex-docx", import.meta.url));
+/** This program, which the new pane runs as `rex-docx pane PATH`: the compiled binary itself, whose
+ *  modules live under /$bunfs/, or else Bun running bin/rex-docx. Both are absolute paths, so the
+ *  pane's PATH does not matter. */
+const REX_DOCX: readonly string[] = Bun.main.startsWith("/$bunfs/")
+  ? [process.execPath]
+  : [process.execPath, fileURLToPath(new URL("../bin/rex-docx", import.meta.url))];
 
 /** Splits a pane running `rex-docx pane PATH` beside the anchor, labelled with the file's name, and
- *  returns its block id. The pane's command runs in the login shell's environment, where node is found. */
+ *  returns its block id. */
 export async function openPane({ path, anchor, focus }: { readonly path: string; readonly anchor: Anchor; readonly focus: boolean }): Promise<string> {
   const stdout = await rex([
     "split",
@@ -55,7 +59,7 @@ export async function openPane({ path, anchor, focus }: { readonly path: string;
     `--focus=${focus}`,
     "--json",
     "--",
-    REX_DOCX,
+    ...REX_DOCX,
     "pane",
     path,
   ]);

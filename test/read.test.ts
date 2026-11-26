@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { evaluateInPage } from "../src/devtools.ts";
+import { describe, expect, it, mock } from "bun:test";
+import type * as DevTools from "../src/devtools.ts";
 import { agentMessage, findPane, formatPages, formatSelection, readPages } from "../src/read.ts";
 import { recordPane } from "../src/registry.ts";
 import { tempDirectory } from "./support/files.ts";
@@ -7,7 +7,8 @@ import { exitedPid, paneEntry } from "./support/panes.ts";
 
 const resume = paneEntry("/docs/resume.tsx", { file: "/docs/resume.docx" });
 
-vi.mock("../src/devtools.ts", () => ({ evaluateInPage: vi.fn() }));
+const evaluateInPage = mock<typeof DevTools.evaluateInPage>(async () => expect.unreachable("the page was read without an answer set up"));
+mock.module("../src/devtools.ts", () => ({ evaluateInPage }));
 
 describe("finding the pane to read", () => {
   /** A registry of up to two live panes. Entries are keyed by pid, so the second borrows the pid of
@@ -128,7 +129,7 @@ describe("what rex-docx text and selection print", () => {
 
   it("counts the pages from 1, adding the number a page shows when that is another", async () => {
     // The pages as the preview marks them: a cover numbered in Roman numerals, then the body from 1.
-    vi.mocked(evaluateInPage).mockResolvedValueOnce({
+    evaluateInPage.mockResolvedValueOnce({
       error: null,
       pages: [
         { label: "i", text: "Cover" },

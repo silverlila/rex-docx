@@ -1,6 +1,6 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { forgetPane, livePanes, logPath, panesDirectory, recordPane } from "../src/registry.ts";
 import { tempDirectory } from "./support/files.ts";
 import { exitedPid, paneEntry } from "./support/panes.ts";

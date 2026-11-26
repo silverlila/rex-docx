@@ -1,6 +1,6 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { countKind, readDocument, rexDocx, tempCopy, tempDirectory, treeText } from "./support/files.ts";
 
 const HOOKED = `import { useState } from "react";

@@ -1,16 +1,15 @@
 import { chmodSync, existsSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { openDocument } from "../src/open.ts";
 import { recordPane, recordPaneFailure } from "../src/registry.ts";
-import { focusPane, openPane } from "../src/rex.ts";
+import type * as Rex from "../src/rex.ts";
 import { rexDocx, tempCopy, tempDirectory } from "./support/files.ts";
 import { exitedPid, paneEntry } from "./support/panes.ts";
 
-vi.mock("../src/rex.ts", () => ({
-  focusPane: vi.fn(async () => {}),
-  openPane: vi.fn(),
-}));
+const focusPane = mock<typeof Rex.focusPane>(async () => {});
+const openPane = mock<typeof Rex.openPane>(async () => expect.unreachable("openPane was called without a pane to start"));
+mock.module("../src/rex.ts", () => ({ focusPane, openPane }));
 
 const anchor = { session: "session:test", block: "block:agent" };
 
@@ -21,7 +20,7 @@ type Startup = { readonly kind: "starts" } | { readonly kind: "fails"; readonly 
  *  pane reports in to `panes` a little later. */
 function panesStartIn(panes: string, startup: Startup = { kind: "starts" }): void {
   let opened = 0;
-  vi.mocked(openPane).mockImplementation(async ({ path }) => {
+  openPane.mockImplementation(async ({ path }) => {
     opened += 1;
     const block = `block:new-${opened}`;
     setTimeout(() => {
@@ -41,8 +40,8 @@ function documentFolder(): string {
 }
 
 beforeEach(() => {
-  vi.mocked(focusPane).mockClear();
-  vi.mocked(openPane).mockReset();
+  focusPane.mockClear();
+  openPane.mockReset();
 });
 
 describe("rex-docx open", () => {
@@ -127,7 +126,7 @@ describe("rex-docx open", () => {
   it("fails rather than wait forever for a pane that never reports in", async () => {
     const folder = documentFolder();
     const panes = tempDirectory();
-    vi.mocked(openPane).mockResolvedValue("block:silent");
+    openPane.mockResolvedValue("block:silent");
 
     await expect(openDocument({ file: join(folder, "report.docx"), panes, anchor, timeoutMs: 300 })).rejects.toThrow(/block:silent/);
   });

@@ -57,10 +57,10 @@ export async function showInPane({ document, panes }: { readonly document: PaneD
   });
 }
 
-/** A `Console` built on a stream lacks methods the global one has, such as `timeStamp`, which React calls
- *  on every render once its first render found it. So the real console stays underneath. */
+/** React renders in load.ts's Worker, which keeps its own console and passes what it prints here, so
+ *  this console needs only what a `Console` built on a stream has, not Bun's extras such as `write`. */
 export function logToStream(stream: NodeJS.WritableStream): void {
-  globalThis.console = Object.setPrototypeOf(new Console(stream), globalThis.console);
+  globalThis.console = new Console(stream) as typeof globalThis.console;
 }
 
 function rexPane(env: NodeJS.ProcessEnv): { session: string; block: string } | null {

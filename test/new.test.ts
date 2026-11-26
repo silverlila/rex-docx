@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { readDocument, rexDocx, tempDirectory, treeText } from "./support/files.ts";
 
 describe("rex-docx new", () => {

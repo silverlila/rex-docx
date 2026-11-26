@@ -15,15 +15,29 @@ which Word ignores.
 
 ## Install
 
-Needs Node 25, pnpm, Rex, and Ladybird at `/Applications/Ladybird.app`.
+Needs Bun 1.4, pnpm, Rex, and Ladybird at `/Applications/Ladybird.app`.
 
 ```sh
 pnpm install
 ./install.sh
 ```
 
-`install.sh` links `~/.local/bin/rex-docx` and `~/.config/rex/docx.lua` into this repo, adds
+`install.sh` compiles rex-docx into one binary, `dist/rex-docx`, with Bun, React, react-docx, the
+preview page and the templates inside it, so it runs without Bun or Node on `PATH`. It links
+`~/.local/bin/rex-docx` to that binary and `~/.config/rex/docx.lua` into this repo, adds
 `require("docx")` to `~/.config/rex/init.lua` once, reloads the Rex config, and prints what it changed.
+Run it again after changing the code.
+
+A document's `react` and `@react-docx/core` imports resolve to the copies inside rex-docx, so nothing
+needs installing beside the document.
+
+## Development
+
+```sh
+bun test           # the tests, run from source
+pnpm type-check    # tsc over src, templates and test, and over the page with the DOM types
+bun run build      # dist/rex-docx
+```
 
 ## Commands
 

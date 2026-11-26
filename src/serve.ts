@@ -1,6 +1,6 @@
 /** `rex-docx serve`: a live preview of one react-docx module, on 127.0.0.1.
  *
- *  GET /         the page (src/page/main.tsx, bundled once at start)
+ *  GET /         the page (src/page/main.tsx, bundled when rex-docx is built)
  *  GET /state    the PreviewState as JSON
  *  GET /events   Server-Sent Events; each message is the state's version, sent on connect and after
  *                every render
@@ -9,15 +9,14 @@
  *  page. A failed render keeps the last good tree and goes to stderr as well as to the page. */
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
 import { renderToBuffer, type DocumentNode } from "@react-docx/core";
 import { DocumentError, formatDocumentError, loadTree } from "./load.ts";
 import { writeDocument } from "./output.ts";
+import { pageScript } from "./embedded.ts" with { type: "macro" };
 import { BYTES, type PreviewError, type PreviewState } from "./page/state.ts";
 import { watchModule } from "./watch.ts";
 
-const PAGE = fileURLToPath(new URL("./page/main.tsx", import.meta.url));
+const PAGE_SCRIPT: string = pageScript();
 const HOST = "127.0.0.1";
 
 export type ServeOptions = {
@@ -50,11 +49,11 @@ export async function servePreview({ tsx, out, title, port }: ServeOptions): Pro
       for (const subscriber of subscribers) subscriber.write(versionEvent(state));
     });
   });
-  const [script] = await Promise.all([bundlePage(), first]);
+  await first;
 
   const routes: Record<string, (response: ServerResponse) => void> = {
     "/": (response) => send(response, "text/html; charset=utf-8", pageHtml(title)),
-    "/page.js": (response) => send(response, "text/javascript; charset=utf-8", script),
+    "/page.js": (response) => send(response, "text/javascript; charset=utf-8", PAGE_SCRIPT),
     "/state": (response) => send(response, "application/json", encodeState(state)),
     "/events": (response) => {
       response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
@@ -118,24 +117,6 @@ function versionEvent(state: PreviewState): string {
 
 function send(response: ServerResponse, contentType: string, body: string): void {
   response.writeHead(200, { "content-type": contentType, "cache-control": "no-cache" }).end(body);
-}
-
-async function bundlePage(): Promise<string> {
-  const result = await build({
-    entryPoints: [PAGE],
-    bundle: true,
-    write: false,
-    format: "esm",
-    platform: "browser",
-    target: "es2022",
-    jsx: "automatic",
-    minify: true,
-    define: { "process.env.NODE_ENV": JSON.stringify("production") },
-    logLevel: "silent",
-  });
-  const [file] = result.outputFiles;
-  if (file === undefined) throw new Error(`bundling ${PAGE} produced no output`);
-  return file.text;
 }
 
 async function listen(server: ReturnType<typeof createServer>, port: number): Promise<string> {

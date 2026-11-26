@@ -1,7 +1,7 @@
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, spyOn } from "bun:test";
 import { DocumentError, loadTree } from "../src/load.ts";
 import { tempDirectory, treeText } from "./support/files.ts";
 
@@ -18,6 +18,16 @@ export default (
   </Document>
 );
 `;
+}
+
+/** The DocumentError `loading` fails with, as plain fields. */
+async function failure(loading: Promise<unknown>): Promise<Pick<DocumentError, "file" | "line" | "column" | "message">> {
+  const error = await loading.then(
+    () => expect.unreachable("the load succeeded"),
+    (thrown: unknown) => thrown,
+  );
+  if (!(error instanceof DocumentError)) throw error;
+  return { file: error.file, line: error.line, column: error.column, message: error.message };
 }
 
 describe("loadTree", () => {
@@ -87,7 +97,7 @@ export default <Document><Section><Paragraph><TextRun text={here} /></Paragraph>
 `,
     );
 
-    expect(treeText(await loadTree(file))).toBe(pathToFileURL(realpathSync(join(directory, `here${extension}`))).href);
+    expect(treeText(await loadTree(file))).toBe(pathToFileURL(join(directory, `here${extension}`)).href);
   });
 
   it.each([".ts", ".cts"])("reports a syntax error on the first line of a %s helper at its own column", async (extension) => {
@@ -97,19 +107,33 @@ export default <Document><Section><Paragraph><TextRun text={here} /></Paragraph>
     const file = join(directory, "doc.tsx");
     writeFileSync(file, `import { x } from "./broken${extension}";\n\nexport default x;\n`);
 
-    const error = await loadTree(file).catch((thrown: unknown) => thrown);
+    const error = await failure(loadTree(file));
 
-    expect(error).toBeInstanceOf(DocumentError);
-    expect(error).toMatchObject({ file: realpathSync(helper), line: 1, column: 18 });
+    expect(error).toEqual({ file: realpathSync(helper), line: 1, column: 18, message: "Unexpected ;" });
   });
 
   it("reports an error thrown on the module's first line at its own column", async () => {
     const file = join(tempDirectory(), "doc.tsx");
     writeFileSync(file, `throw new Error("boom"); console.log(import.meta.url);\n\nexport default null;\n`);
 
-    const error = await loadTree(file).catch((thrown: unknown) => thrown);
+    const error = await failure(loadTree(file));
 
-    expect(error).toBeInstanceOf(DocumentError);
-    expect(error).toMatchObject({ message: "boom", line: 1, column: 7 });
+    // JavaScriptCore places a `new Error(…)` at the constructor's name.
+    expect(error).toEqual({ file, line: 1, column: 11, message: "boom" });
+  });
+
+  it("passes what the module prints to this program's console, which a pane sends to its log", async () => {
+    const file = join(tempDirectory(), "doc.tsx");
+    writeFileSync(file, `${documentSaying("Printed")}console.log("rendering", 2, { pages: 1 });\n`);
+    const log = spyOn(console, "log").mockImplementation(() => {});
+    let printed: unknown[][];
+    try {
+      await loadTree(file);
+    } finally {
+      printed = [...log.mock.calls];
+      log.mockRestore();
+    }
+
+    expect(printed).toEqual([["rendering 2 { pages: 1 }"]]);
   });
 });
