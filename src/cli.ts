@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { renderToBuffer } from "@react-docx/core";
 import { setupAgents, skillText } from "./agent.ts";
 import { convertDocx, formatDiagnostic } from "./convert.ts";
+import { packageVersion } from "./embedded.ts" with { type: "macro" };
 import { evaluateInPage } from "./evaluate.ts";
 import { DocumentError, formatDocumentError, loadTree } from "./load.ts";
 import { documentModule, openDocument } from "./open.ts";
@@ -50,7 +51,8 @@ const USAGE = `usage:
   rex-docx rex uninstall                 remove that block and the plugin, and reload Rex's config
 
 The pane is -b BLOCK, or else the only document pane in $REX_SESSION.
-  rex-docx --help                        print this help`;
+  rex-docx --help                        print this help
+  rex-docx --version                     print rex-docx's version`;
 
 class UsageError extends Error {}
 
@@ -234,10 +236,15 @@ async function run(args: readonly string[]): Promise<void> {
       block: { type: "string", short: "b" },
       focus: { type: "boolean" },
       help: { type: "boolean", short: "h" },
+      version: { type: "boolean" },
     },
   });
   if (values.help === true) {
     console.log(USAGE);
+    return;
+  }
+  if (values.version === true) {
+    console.log(packageVersion());
     return;
   }
   const [command, ...files] = positionals;

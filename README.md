@@ -46,8 +46,9 @@ needs installing beside the document.
 ```sh
 bun install           # the dependencies, from bun.lock
 bun test              # the tests, run from source
-bun run type-check    # tsc over src, templates and test, and over the page with the DOM types
+bun run type-check    # tsc over src, scripts, templates and test, and over the page with the DOM types
 bun run build         # dist/rex-docx
+bun run release       # dist/release/: an archive for Apple Silicon Macs and one for Intel Macs, and SHA256SUMS
 ```
 
 ## Commands
@@ -71,6 +72,7 @@ bun run build         # dist/rex-docx
 | `rex-docx rex install` | Set up the Rex plugin and its keys (see Install); print what changed. |
 | `rex-docx rex uninstall` | Remove the plugin and the block that loads it from Rex's config, and reload it. |
 | `rex-docx pane FILE` | What a document pane runs: the preview server, and a WebKit window that macOS keeps over the pane, drawing the page. Exits 1 outside a Rex pane. |
+| `rex-docx --version` | Print the version. |
 
 The commands that read a pane take the pane given by `-b`, or else the only document pane in `$REX_SESSION`.
 

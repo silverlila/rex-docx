@@ -1,6 +1,7 @@
-/** What is built into rex-docx: the preview page's script, the agent skill, the Rex plugin and the
- *  templates. Imported as macros, so they run when rex-docx is built, or loaded from source, and a
- *  compiled binary needs none of the page's sources, skills/, rex/ or templates/ on disk. */
+/** What is built into rex-docx: the preview page's script, the agent skill, the Rex plugin, the
+ *  templates and the version. Imported as macros, so they run when rex-docx is built, or loaded from
+ *  source, and a compiled binary needs none of the page's sources, skills/, rex/, templates/ or
+ *  package.json on disk. */
 
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -9,6 +10,7 @@ const PAGE = fileURLToPath(new URL("./page/main.tsx", import.meta.url));
 const TEMPLATES = fileURLToPath(new URL("../templates/", import.meta.url));
 const SKILL = fileURLToPath(new URL("../skills/rex-docx/SKILL.md", import.meta.url));
 const PLUGIN = fileURLToPath(new URL("../rex/docx.lua", import.meta.url));
+const PACKAGE = fileURLToPath(new URL("../package.json", import.meta.url));
 
 /** src/page/main.tsx bundled for the browser. A macro cannot call Bun.build, so this runs the CLI. */
 export function pageScript(): string {
@@ -34,6 +36,15 @@ export function skillSource(): string {
 /** rex/docx.lua, the Rex plugin `rex-docx rex install` writes. */
 export function pluginSource(): string {
   return readFileSync(PLUGIN, "utf8");
+}
+
+/** package.json's `version`, which `rex-docx --version` prints. */
+export function packageVersion(): string {
+  const manifest: unknown = JSON.parse(readFileSync(PACKAGE, "utf8"));
+  if (typeof manifest !== "object" || manifest === null || !("version" in manifest) || typeof manifest.version !== "string") {
+    throw new Error(`${PACKAGE} has no version`);
+  }
+  return manifest.version;
 }
 
 /** Each templates/<name>.tsx, by name. */
