@@ -10,7 +10,7 @@
   "scripts": {
     "test": "bun test",
     "type-check": "tsc --noEmit && tsc --noEmit -p src/page",
-    "build": "bun build --compile src/main.ts src/load-worker.ts --outfile dist/rex-docx"
+    "build": "bun build --compile --splitting --minify src/main.ts src/load-worker.ts --outfile dist/rex-docx"
   },
   "dependencies": {
     "@react-docx/core": "^0.2.0",
