@@ -13,9 +13,19 @@ render that succeeds writes the `.docx` again.
 of its own, `~/.rex-docx/documents/<stem>-<id>/` (under `$REX_DOCX_HOME` when that is set),
 holding `<stem>.tsx`, its images under `assets/`, and the rendered `<stem>.docx`. Nothing is
 written into the person's folder until the document is saved. `open` and `new` print the `.tsx` to edit;
-use that path, and don't look for a `.tsx` beside the `.docx`. rex-docx wrote that file, not you, so
-read it before your first edit or rewrite: editing tools that change only files they have read
-(Claude Code's Write and Edit) refuse otherwise.
+use that path, and don't look for a `.tsx` beside the `.docx`.
+
+## The steps
+
+1. **Start or open the document**: `rex-docx new NAME` then `rex-docx open` on the `.tsx` it prints, or
+   `rex-docx open report.docx`. The person now sees it in a pane beside yours.
+2. **Read the `.tsx` with your file-reading tool (Read, in Claude Code) before anything else.**
+   rex-docx wrote that file, not you, and Claude Code's Write and Edit refuse a file they have not read:
+   the whole document you generated is thrown away and has to be written again. Reading it with `cat`
+   or any other shell command does not count.
+3. **Write the document**, then make each later change as a small edit to the `.tsx`.
+4. **Check it with `rex-docx text`**, at once, without sleeping first. The person is watching the pane,
+   so don't take screenshots or open the preview in a browser to see it yourself.
 
 ## Start or open a document
 
