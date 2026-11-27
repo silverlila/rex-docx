@@ -23,6 +23,7 @@ import { listDocuments } from "./documents.ts";
 import { agentMessage, findPane, formatPages, formatSelection, readPages, readSelection } from "./read.ts";
 import { livePanes, panesDirectory, recordPaneFailure, type Pane } from "./registry.ts";
 import { saveDocument, saveThroughPane } from "./save.ts";
+import { capturePages } from "./screenshot.ts";
 import { servePreview } from "./serve.ts";
 import { newDocument } from "./new-document.ts";
 import { moveOldWorkspaces } from "./old-home.ts";
@@ -71,6 +72,9 @@ const USAGE = `usage:
                                          save dialog over the pane. Print where, or nothing when the user
                                          cancels
   rex-docx eval EXPR [-b BLOCK]          evaluate a JavaScript expression in the page; print its value as JSON
+  rex-docx screenshot [-b BLOCK] [--out DIR]
+                                         write a PNG of each page the pane shows, into DIR or the
+                                         document's own temporary folder; print one path per line
   rex-docx agent skill                   print the skill that teaches a coding agent to use rex-docx
   rex-docx agent setup                   install the skill for each coding agent found here (Claude Code in
                                          ~/.claude, Codex in ~/.codex), leaving alone a copy rex-docx did not
@@ -112,6 +116,7 @@ const COMMAND_OPTIONS = {
   quote: ["block"],
   save: ["block", "ask"],
   eval: ["block"],
+  screenshot: ["block", "out"],
   agent: [],
   rex: [],
   upgrade: [],
@@ -258,6 +263,10 @@ async function evaluate(expression: string, block: string | undefined): Promise<
   console.log(JSON.stringify((await evaluateInPage({ port, expression })) ?? null, null, 2));
 }
 
+async function screenshot(block: string | undefined, out: string | undefined): Promise<void> {
+  for (const page of await capturePages({ pane: documentPane(block), out })) console.log(page);
+}
+
 function agent(positionals: readonly string[]): void {
   const [action, ...rest] = positionals;
   noArguments(rest);
@@ -383,6 +392,9 @@ async function run(args: readonly string[]): Promise<void> {
       return save(files[0], values.ask === true, values.block);
     case "eval":
       return evaluate(oneFile(files, "EXPR"), values.block);
+    case "screenshot":
+      noArguments(files);
+      return screenshot(values.block, values.out);
     case "agent":
       return agent(files);
     case "rex":

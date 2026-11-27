@@ -24,8 +24,10 @@ use that path, and don't look for a `.tsx` beside the `.docx`.
    the whole document you generated is thrown away and has to be written again. Reading it with `cat`
    or any other shell command does not count.
 3. **Write the document**, then make each later change as a small edit to the `.tsx`.
-4. **Check it with `rex-docx text`**, at once, without sleeping first. The person is watching the pane,
-   so don't take screenshots or open the preview in a browser to see it yourself.
+4. **Check it**, at once, without sleeping first: `rex-docx text` for the words on each page and any
+   render error, and `rex-docx screenshot` to see how it looks. `screenshot` writes a PNG of each page
+   and prints their paths; read the pages you need to check with your file-reading tool. It works while
+   the pane is out of sight, so don't use other screenshot tools or open the preview in a browser.
 
 ## Start or open a document
 
@@ -144,6 +146,12 @@ Run `rex-docx text` after an edit. It prints the document's file name and `.tsx`
 each page as the pane draws it. When the last edit failed to render, the pane keeps showing the last
 good version with the error in a bar on the page, and `text` prints that error first, as `Error: …`.
 Fix the `.tsx` and run `text` again.
+
+To see the layout (spacing, alignment, a table's columns, where a page breaks), run
+`rex-docx screenshot`. It writes `page-1.png`, `page-2.png` and so on into the document's own
+temporary folder (or `--out DIR`), replacing the pages of the last capture, and prints their paths, one
+per line; read only the pages you need to check. The
+pictures show the pages as the pane draws them, without the pane's toolbar.
 
 The reading commands use the only document pane in this Rex session; with several open, pass
 `-b BLOCK` (the id `open` printed, or one from `rex-docx ls`).

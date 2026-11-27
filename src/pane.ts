@@ -86,7 +86,7 @@ function showAgentStatus(session: string, evaluate: (expression: string) => Prom
   process.on("exit", stop);
 }
 
-async function windowProgram(): Promise<{ readonly program: string; readonly env: NodeJS.ProcessEnv }> {
+export async function windowProgram(): Promise<{ readonly program: string; readonly env: NodeJS.ProcessEnv }> {
   const standIn = process.env[WINDOW_PROGRAM];
   if (standIn) return { program: standIn, env: {} };
   const { previewWindow } = await import("./preview-window.ts");

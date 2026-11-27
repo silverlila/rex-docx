@@ -6,6 +6,10 @@
 // stdin, one JSON line each, on stdout; src/pane.ts holds their shapes. It exits when its block closes,
 // when stdin closes, or when its parent exits.
 //
+// `rex-docx-preview --capture URL DIRECTORY` is `rex-docx screenshot`: it loads URL in a window off
+// screen, since the pane's own window is hidden whenever its tab is not shown, writes a PNG of each page
+// into DIRECTORY, prints their paths, and exits.
+//
 // What Rex does that the code has to follow:
 // - `session.view` rects are fractions of the window, and tiled and floating layers share one
 //   coordinate system: a rect already includes its layer's position, so a floating layer's bounds are
@@ -1077,6 +1081,131 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 }
 
+
+final class Capture: NSObject {
+    static let scale: CGFloat = 1.25
+    static let limit: TimeInterval = 20
+    static let measure = """
+        (() => {
+          const pages = [...document.querySelectorAll("[data-docx-page]")];
+          const error = document.querySelector("[role=alert]")?.textContent ?? null;
+          if (pages.length === 0 || document.fonts.status !== "loaded") return { ready: false, error };
+          return { ready: true, error, height: document.documentElement.scrollHeight,
+                   width: Math.max(...pages.map((page) => page.offsetWidth)),
+                   pages: pages.map((page) => { const r = page.getBoundingClientRect();
+                                               return [r.left + scrollX, r.top + scrollY, r.width, r.height]; }) };
+        })()
+        """
+
+    let web: WKWebView
+    let window: NSWindow
+    let page: URL
+    let directory: URL
+    let started = Date()
+
+    init(page: URL, directory: URL) {
+        self.page = page
+        self.directory = directory
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let hidden = ".error, .files, .zoom, .agent { display: none !important; }"
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: "document.head.append(Object.assign(document.createElement('style'), { textContent: \(String(reflecting: hidden)) }))",
+            injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        web = WKWebView(frame: NSRect(x: 0, y: 0, width: 900, height: 1200), configuration: configuration)
+        window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 900, height: 1200),
+                          styleMask: [.borderless], backing: .buffered, defer: false)
+        super.init()
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = web
+        window.orderFrontRegardless()
+        web.load(URLRequest(url: page))
+        waitForPages()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Capture.limit * 2) {
+            self.fail("the capture did not finish within \(Int(Capture.limit * 2))s")
+        }
+    }
+
+    func fail(_ message: String) -> Never {
+        FileHandle.standardError.write(Data("\(message)\n".utf8))
+        exit(1)
+    }
+
+    func waitForPages() {
+        web.evaluateJavaScript(Capture.measure) { result, _ in
+            let info = result as? [String: Any] ?? [:]
+            guard info["ready"] as? Bool == true, let width = info["width"] as? Double, let height = info["height"] as? Double else {
+                if Date().timeIntervalSince(self.started) > Capture.limit {
+                    self.fail((info["error"] as? String).map { "the document has no pages to capture: \($0)" }
+                              ?? "the page did not draw within \(Int(Capture.limit))s")
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.waitForPages() }
+                return
+            }
+            if let error = info["error"] as? String {
+                FileHandle.standardError.write(Data("the last edit did not render, so these pages are the version before it: \(error)\n".utf8))
+            }
+            let size = NSSize(width: max(900, width + 64), height: height)
+            self.window.setContentSize(size)
+            self.web.frame = NSRect(origin: .zero, size: size)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.measureAgain() }
+        }
+    }
+
+    func measureAgain() {
+        web.evaluateJavaScript(Capture.measure) { result, _ in
+            guard let info = result as? [String: Any], let pages = info["pages"] as? [[Double]] else {
+                self.fail("the pages went away while they were being captured")
+            }
+            self.shoot(pages, 0)
+        }
+    }
+
+    func shoot(_ pages: [[Double]], _ index: Int) {
+        guard index < pages.count else { exit(0) }
+        let rect = pages[index]
+        let configuration = WKSnapshotConfiguration()
+        configuration.rect = NSRect(x: rect[0], y: rect[1], width: rect[2], height: rect[3])
+        configuration.afterScreenUpdates = true
+        web.takeSnapshot(with: configuration) { image, error in
+            guard let image else { self.fail("page \(index + 1) could not be captured: \(error?.localizedDescription ?? "no image")") }
+            let file = self.directory.appendingPathComponent("page-\(index + 1).png")
+            do {
+                try Capture.png(image, width: rect[2], height: rect[3]).write(to: file)
+            } catch {
+                self.fail("\(file.path): \(error.localizedDescription)")
+            }
+            print(file.path)
+            fflush(stdout)
+            self.shoot(pages, index + 1)
+        }
+    }
+
+    static func png(_ image: NSImage, width: Double, height: Double) throws -> Data {
+        let pixels = (width: Int((width * scale).rounded()), height: Int((height * scale).rounded()))
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels.width, pixelsHigh: pixels.height,
+                                            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        bitmap.size = NSSize(width: pixels.width, height: pixels.height)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        image.draw(in: NSRect(x: 0, y: 0, width: pixels.width, height: pixels.height))
+        NSGraphicsContext.restoreGraphicsState()
+        guard let data = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
+        return data
+    }
+}
+
+if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "--capture", let page = URL(string: CommandLine.arguments[2]) {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.prohibited)
+    let capture = Capture(page: page, directory: URL(fileURLWithPath: CommandLine.arguments[3]))
+    withExtendedLifetime(capture) { app.run() }
+    exit(0)
+}
 
 let environment = ProcessInfo.processInfo.environment
 guard CommandLine.arguments.count == 2, let page = URL(string: CommandLine.arguments[1]),

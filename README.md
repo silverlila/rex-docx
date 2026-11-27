@@ -42,6 +42,7 @@ bun install
 | `rex-docx selection [-b BLOCK]` | Print the selected text and where it starts in the document. |
 | `rex-docx quote [-b BLOCK]` | Print the selection as it is sent to the agent. |
 | `rex-docx save [PATH] [--ask] [-b BLOCK]` | Save the `.docx` to PATH, to where it was last saved, or where you choose. |
+| `rex-docx screenshot [-b BLOCK] [--out DIR]` | Save a PNG of each page the pane shows and print their paths. |
 | `rex-docx eval EXPR [-b BLOCK]` | Evaluate JavaScript in the pane's page. |
 | `rex-docx agent setup` | Install the skill for Claude Code and Codex. |
 | `rex-docx agent skill` | Print the skill. |
