@@ -16,6 +16,10 @@ import { BESIDE, currentSession, rexProgram } from "./rex.ts";
 
 const STOPPING_SIGNALS = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
 const DRAW_TIMEOUT_MS = 20_000;
+/** Clears the screen and its scrollback and hides the cursor. The window covers this terminal, but it
+ *  shows through while the window catches up with the pane, so what is printed before the page draws,
+ *  such as React's warnings, would flash there. */
+const BLANK_TERMINAL = "\x1b[2J\x1b[3J\x1b[H\x1b[?25l";
 
 export type PaneDocument = {
   readonly file: string;
@@ -59,6 +63,7 @@ export async function showInPane({ document, panes, rex }: { readonly document: 
   const log = logPath(panes, process.pid);
   recordPane(panes, { ...document, evalPort, log, pid: process.pid, rex });
   logToStream(createWriteStream(log, { flags: "a" }));
+  process.stdout.write(BLANK_TERMINAL);
   showAgentStatus(rex.session, evaluate);
 
   return new Promise((resolve) => {

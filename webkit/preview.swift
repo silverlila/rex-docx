@@ -89,6 +89,16 @@ struct Placement: Equatable {
     var layerID: String? = nil
     var upperLayers: [CGRect] = []
 
+    /// A step of a border being dragged: the block stays tiled in the same layer and no edge moves
+    /// more than `dragStep` of the pane area. Rex animates the bigger changes (a split, a close, a
+    /// zoom), which the window steps out of the way of; a drag it follows as it goes.
+    func isDragStep(from old: Placement?) -> Bool {
+        let dragStep: CGFloat = 0.08
+        guard let old, !floating, !old.floating, layerID == old.layerID else { return false }
+        return abs(rect.minX - old.rect.minX) <= dragStep && abs(rect.maxX - old.rect.maxX) <= dragStep &&
+               abs(rect.minY - old.rect.minY) <= dragStep && abs(rect.maxY - old.rect.maxY) <= dragStep
+    }
+
     /// The floating layer moved or changed size, but the block kept its slot within it.
     func followsLayer(from old: Placement?) -> Bool {
         guard let old, floating, old.floating, let layerID, old.layerID == layerID,
@@ -624,7 +634,9 @@ final class Preview: NSObject, WKNavigationDelegate {
             // Rex animates panes into place. Following that animation would
             // lag it, so step out of the way and come back once it settles.
             let followsLayer = next?.followsLayer(from: placement) == true
-            if !followsLayer && (next?.rect != placement?.rect || next?.floating != placement?.floating || next?.gapOffset != placement?.gapOffset) {
+            // Mid-settle, a small step still waits for the animation that started the settle.
+            let dragStep = Date() >= settleUntil && next?.isDragStep(from: placement) == true
+            if !followsLayer && !dragStep && (next?.rect != placement?.rect || next?.floating != placement?.floating || next?.gapOffset != placement?.gapOffset) {
                 settleUntil = Date().addingTimeInterval(0.28)
                 hide()
             }
