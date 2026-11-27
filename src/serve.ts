@@ -9,11 +9,13 @@
  *  page. A failed render keeps the last good tree and goes to stderr as well as to the page. */
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { homedir } from "node:os";
+import { basename, dirname, resolve, sep } from "node:path";
 import { renderToBuffer, type DocumentNode } from "@react-docx/core";
 import { DocumentError, formatDocumentError, loadTree } from "./load.ts";
 import { writeDocument } from "./output.ts";
 import { pageScript } from "./embedded.ts" with { type: "macro" };
-import { BYTES, type PreviewError, type PreviewState } from "./page/state.ts";
+import { BYTES, type PreviewError, type PreviewFiles, type PreviewState } from "./page/state.ts";
 import { watchModule } from "./watch.ts";
 
 const PAGE_SCRIPT: string = pageScript();
@@ -37,15 +39,16 @@ type Outcome = { readonly kind: "rendered"; readonly tree: DocumentNode } | { re
  *  after it. */
 export async function servePreview({ tsx, out, title, port }: ServeOptions): Promise<string> {
   const subscribers = new Set<ServerResponse>();
+  const files = previewFiles(tsx, out);
   /** Set by the first render; every reader runs after it, since later renders and the server wait on it. */
   let state: PreviewState;
   const first = render(tsx, out).then((outcome) => {
-    state = nextState(null, outcome);
+    state = nextState(null, outcome, files);
   });
   let rendering = first;
   watchModule(tsx, () => {
     rendering = rendering.then(async () => {
-      state = nextState(state, await render(tsx, out));
+      state = nextState(state, await render(tsx, out), files);
       for (const subscriber of subscribers) subscriber.write(versionEvent(state));
     });
   });
@@ -94,11 +97,19 @@ function previewError(tsx: string, thrown: unknown): PreviewError {
   return { file: tsx, line: null, column: null, message: thrown instanceof Error ? thrown.message : String(thrown) };
 }
 
-function nextState(previous: PreviewState | null, outcome: Outcome): PreviewState {
+function nextState(previous: PreviewState | null, outcome: Outcome, files: PreviewFiles): PreviewState {
   const version = (previous?.version ?? 0) + 1;
-  if (outcome.kind === "rendered") return { version, tree: outcome.tree, error: null };
-  if (previous === null || previous.tree === null) return { version, tree: null, error: outcome.error };
-  return { version, tree: previous.tree, error: outcome.error };
+  if (outcome.kind === "rendered") return { version, files, savedAt: Date.now(), tree: outcome.tree, error: null };
+  const savedAt = previous?.savedAt ?? null;
+  if (previous === null || previous.tree === null) return { version, files, savedAt, tree: null, error: outcome.error };
+  return { version, files, savedAt, tree: previous.tree, error: outcome.error };
+}
+
+function previewFiles(tsx: string, out: string): PreviewFiles {
+  const folder = dirname(resolve(tsx));
+  const home = homedir();
+  const shown = folder === home || folder.startsWith(home + sep) ? `~${folder.slice(home.length)}` : folder;
+  return { folder: shown, tsx: basename(tsx), out: dirname(resolve(out)) === folder ? basename(out) : resolve(out) };
 }
 
 /** JSON with every Uint8Array (a Buffer, when an image was read from disk) as base64 under BYTES.
@@ -142,6 +153,31 @@ body { margin: 0; padding: 24pt 0 0; background: #e4e4e7; -webkit-font-smoothing
   font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap;
 }
 .error .at { font-weight: 600; }
+.files {
+  display: flex; gap: 12px; align-items: baseline; box-sizing: border-box;
+  width: var(--docx-page-width, 612pt); max-width: calc(100vw - 32px); margin: -12pt auto 10px;
+  font: 11px/16px -apple-system, BlinkMacSystemFont, sans-serif; color: #71717a; white-space: nowrap;
+}
+.files .where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.files .tsx { color: #3f3f46; font-weight: 600; }
+.files .saved { flex: none; }
+.files .saved.failed { color: #b42318; }
+[data-docx-page]::after {
+  content: "Page " attr(data-docx-page) " of " var(--docx-pages, "1");
+  position: absolute; top: 100%; left: 0; right: 0; height: 24pt; line-height: 24pt; text-align: center;
+  font: 11px/24pt -apple-system, BlinkMacSystemFont, sans-serif; color: #71717a; pointer-events: none;
+}
+@media (prefers-color-scheme: dark) {
+  .files, [data-docx-page]::after { color: #a1a1aa; }
+  .files .tsx { color: #e4e4e7; }
+  .files .saved.failed { color: #f97066; }
+}
+.zoom {
+  position: fixed; right: 16px; bottom: 16px; z-index: 1; padding: 5px 10px; border-radius: 999px;
+  background: rgba(24, 24, 27, 0.9); color: #fafafa; font: 600 12px/16px -apple-system, BlinkMacSystemFont, sans-serif;
+  font-variant-numeric: tabular-nums; pointer-events: none; opacity: 0; transition: opacity 200ms ease-out;
+}
+.zoom.shown { opacity: 1; transition-duration: 80ms; }
 .agent {
   position: fixed; left: 50%; bottom: 16px; z-index: 1; transform: translateX(-50%);
   display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 48px); box-sizing: border-box;

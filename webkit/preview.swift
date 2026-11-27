@@ -462,6 +462,7 @@ final class Preview: NSObject, WKNavigationDelegate {
         web.navigationDelegate = self
         web.autoresizingMask = [.width, .height]
         web.underPageBackgroundColor = .clear
+        web.allowsMagnification = true
         root.addSubview(web)
         web.load(URLRequest(url: page))
     }
@@ -883,6 +884,25 @@ final class Preview: NSObject, WKNavigationDelegate {
         Rex.background { _ = Rex.call("session.focus_block", ["session_id": session, "block_id": block]) }
     }
 
+    // MARK: Zoom
+
+    /// The page zoom steps Cmd+= and Cmd+- move through, as in Safari.
+    static let zoomSteps: [CGFloat] = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+
+    @objc func zoomIn() { zoom(to: Preview.zoomSteps.first { $0 > web.pageZoom + 0.001 } ?? web.pageZoom) }
+    @objc func zoomOut() { zoom(to: Preview.zoomSteps.last { $0 < web.pageZoom - 0.001 } ?? web.pageZoom) }
+    @objc func actualSize() {
+        web.magnification = 1
+        zoom(to: 1)
+    }
+
+    /// Page zoom lays the page out again at the new size, so the preview measures its page breaks in
+    /// the same units as before; the page shows the new zoom for a moment.
+    func zoom(to level: CGFloat) {
+        web.pageZoom = level
+        web.evaluateJavaScript("window.rexDocxZoomed?.(\(level))")
+    }
+
     @objc func closePane() {
         window.orderOut(nil)
         Rex.run(["block", "close", "--session", session, block])
@@ -1027,6 +1047,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         submenu("Edit", [
             item("Copy", #selector(NSText.copy(_:)), "c"),
             item("Select All", #selector(NSText.selectAll(_:)), "a"),
+        ])
+        submenu("View", [
+            item("Zoom In", #selector(Preview.zoomIn), "=", target: preview),
+            item("Zoom Out", #selector(Preview.zoomOut), "-", target: preview),
+            item("Actual Size", #selector(Preview.actualSize), "0", target: preview),
         ])
         return main
     }

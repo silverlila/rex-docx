@@ -14,9 +14,14 @@ export type PreviewError = {
   readonly message: string;
 };
 
+/** The files a preview is about, for the page to show: `folder` holds the module, with the home
+ *  directory written as `~`; `tsx` and `out` are the module's and the output's file names. */
+export type PreviewFiles = { readonly folder: string; readonly tsx: string; readonly out: string };
+
 /** `version` counts renders. A failed render keeps the last good tree, so `tree` is null only while
- *  no render has succeeded, and then there is an error. */
-export type PreviewState = { readonly version: number } & (
+ *  no render has succeeded, and then there is an error. `savedAt` is when the output was last written,
+ *  in milliseconds since the epoch, or null before the first good render. */
+export type PreviewState = { readonly version: number; readonly files: PreviewFiles; readonly savedAt: number | null } & (
   | { readonly tree: DocumentNode; readonly error: PreviewError | null }
   | { readonly tree: null; readonly error: PreviewError }
 );

@@ -8,7 +8,7 @@
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { DocxPreview } from "@react-docx/core/html";
-import { decodeState, type PreviewError, type PreviewState } from "./state.ts";
+import { decodeState, type PreviewError, type PreviewFiles, type PreviewState } from "./state.ts";
 import { selectedText } from "./selection.ts";
 import "./agent.tsx";
 
@@ -20,12 +20,39 @@ declare global {
 
 window.rexDocxSelection = selectedText;
 
+declare global {
+  interface Window {
+    /** The window helper calls it after Cmd+=, Cmd+- or Cmd+0 with the new page zoom. */
+    rexDocxZoomed: (zoom: number) => void;
+  }
+}
+
 function Preview({ state }: { state: PreviewState }) {
   return (
     <>
       {state.error === null ? null : <ErrorBar error={state.error} />}
+      <FileStrip files={state.files} savedAt={state.savedAt} failed={state.error !== null} />
       {state.tree === null ? null : <DocxPreview document={state.tree} />}
     </>
+  );
+}
+
+/** Above the first page, as wide as it: where the module lives, the .docx it writes, and when that was
+ *  last written. It scrolls away with the document. */
+function FileStrip({ files, savedAt, failed }: { files: PreviewFiles; savedAt: number | null; failed: boolean }) {
+  const time = savedAt === null ? null : new Date(savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return (
+    <div className="files">
+      <span className="where" title={`${files.folder}/${files.tsx}`}>
+        <span className="folder">{files.folder}/</span>
+        <span className="tsx">{files.tsx}</span>
+        <span className="arrow"> → </span>
+        {files.out}
+      </span>
+      <span className={failed ? "saved failed" : "saved"}>
+        {failed ? "Last edit not saved" : time === null ? "Not saved yet" : `Saved ${time}`}
+      </span>
+    </div>
   );
 }
 
@@ -51,6 +78,27 @@ async function show(element: HTMLElement): Promise<void> {
     element.style.minHeight = "";
   });
 }
+
+/** The page labels under each page ("Page 1 of 2", drawn by CSS) need the page count, and the file
+ *  strip the page's width. DocxPreview repaginates when fonts load, so both are kept current. */
+new MutationObserver(() => {
+  const pages = container.querySelectorAll("[data-docx-page]");
+  const count = JSON.stringify(String(pages.length));
+  if (container.style.getPropertyValue("--docx-pages") !== count) container.style.setProperty("--docx-pages", count);
+  const width = pages[0] instanceof HTMLElement ? `${pages[0].offsetWidth}px` : "";
+  if (container.style.getPropertyValue("--docx-page-width") !== width) container.style.setProperty("--docx-page-width", width);
+}).observe(container, { childList: true, subtree: true });
+
+const zoomBadge = document.createElement("div");
+zoomBadge.className = "zoom";
+document.body.append(zoomBadge);
+let hideZoom: ReturnType<typeof setTimeout> | undefined;
+window.rexDocxZoomed = (zoom) => {
+  zoomBadge.textContent = `${Math.round(zoom * 100)}%`;
+  zoomBadge.classList.add("shown");
+  clearTimeout(hideZoom);
+  hideZoom = setTimeout(() => zoomBadge.classList.remove("shown"), 1200);
+};
 
 /** Shows run one after another, so a slow fetch never replaces a newer state with an older one. */
 let shown = Promise.resolve();

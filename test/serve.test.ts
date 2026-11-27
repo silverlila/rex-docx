@@ -111,6 +111,18 @@ describe("rex-docx serve", () => {
     expect(treeText(state.tree ?? "")).toContain("JOHN DOE");
   });
 
+  it("names the module's folder, the .docx it writes, and when it wrote it", async () => {
+    const directory = tempCopy("resume.docx");
+    const before = Date.now();
+    const { url } = await serve(["resume.docx"], directory);
+
+    const state = await fetchState(url);
+
+    expect(state.files).toEqual({ folder: realpathSync(directory), tsx: "resume.tsx", out: "resume.edited.docx" });
+    expect(state.savedAt).toBeGreaterThanOrEqual(before);
+    expect(state.savedAt).toBeLessThanOrEqual(Date.now());
+  });
+
   it("sends an event after the .tsx is saved, and the new tree and the output .docx carry the edit", async () => {
     const directory = tempCopy("resume.docx");
     const { url } = await serve(["resume.docx"], directory);
@@ -209,6 +221,7 @@ export default <Document><Section><Paragraph><TextRun text="Second draft" /></Pa
     const state = await fetchState(served.url);
 
     expect(state.tree).toBeNull();
+    expect(state.savedAt).toBeNull();
     expect(state.error?.message).toBe("the default export is neither a component nor an element");
     await eventually(() => expect(served.stderr()).toMatch(/doc\.tsx: the default export is neither a component nor an element\n/));
   });
