@@ -1,8 +1,11 @@
-/** Follows what the program in another Rex pane says it is doing. A program reports its status to Rex
- *  with OSC 7501 (https://www.superlogical.com/rex/docs/build/program-status), as Claude Code does, and
- *  a document pane shows the status of the agent it was opened beside while that agent is busy.
+/**
+ * Follows what the program in another Rex pane says it is doing.
  *
- *  Only the pane's root record counts: the one a program writes when it reports its own state. */
+ * A program reports its status to Rex with OSC 7501
+ * (https://www.superlogical.com/rex/docs/build/program-status), as Claude Code does. Only the pane's root
+ * record, the one without an id, is the program's own state. The events subscription starts before the
+ * status is asked for, so no change falls between the two.
+ */
 
 import { execFile, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -10,16 +13,11 @@ import { promisify } from "node:util";
 import type { AgentStatus } from "./page/state.ts";
 
 export type Watched = {
-  /** The `rex` program. */
   readonly rex: string;
   readonly session: string;
-  /** The pane whose program is followed. */
   readonly block: string;
 };
 
-/** Calls `onChange` with the program's status now and each time it changes, null while it is not busy,
- *  until the returned function is called. When Rex stops sending events, the status goes to null and
- *  the reason is printed to the console. */
 export function watchAgentStatus({ rex, session, block }: Watched, onChange: (status: AgentStatus | null) => void): () => void {
   let current: string | null = null;
   let heard = false;
@@ -30,7 +28,6 @@ export function watchAgentStatus({ rex, session, block }: Watched, onChange: (st
     onChange(status);
   };
 
-  // Events first, then the current status, so no change falls between the two.
   const events = spawn(rex, ["events", "-s", session, "--json"], { stdio: ["ignore", "pipe", "pipe"] });
   let stopped = false;
   let stderr = "";
@@ -65,8 +62,6 @@ export function watchAgentStatus({ rex, session, block }: Watched, onChange: (st
   };
 }
 
-/** What one `rex events --json` line says the block's root record now is, or undefined when the line is
- *  about something else. */
 function rootChange(line: string, block: string): AgentStatus | null | undefined {
   const event: unknown = JSON.parse(line);
   const blockEvent = at(event, "payload", "event");
@@ -81,7 +76,6 @@ function rootChange(line: string, block: string): AgentStatus | null | undefined
   return undefined;
 }
 
-/** The root record in a `program_status` answer: the record without an id. */
 function rootStatus(answer: unknown): AgentStatus | null {
   const records = at(answer, "records");
   if (!Array.isArray(records)) return null;
@@ -98,7 +92,6 @@ function text(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
 }
 
-/** The value at a path of keys, or undefined where the path leaves the objects. */
 function at(value: unknown, ...keys: string[]): unknown {
   let here = value;
   for (const key of keys) {

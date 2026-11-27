@@ -1,12 +1,3 @@
-/** `rex-docx pane`: the preview page in a WebKit window that macOS keeps over this Rex pane
- *  (webkit/preview.swift). This process keeps the preview server, passes the expressions `rex-docx text`
- *  and `selection` send to its eval port on to the window, saves the document where the window's save
- *  dialog answers when `rex-docx save` asks it to, and is recorded in the registry while the window
- *  runs. Whichever ends first ends the other.
- *
- *  The eval port takes POST / with an expression as the body, answered `{ ok }` or `{ error }`, and
- *  POST /save, answered `{ path }` with the path saved to, null when the user cancelled, or `{ error }`. */
-
 import { spawn, type ChildProcess } from "node:child_process";
 import { Console } from "node:console";
 import { createWriteStream } from "node:fs";
@@ -22,37 +13,25 @@ import { workspaceOf } from "./workspace.ts";
 
 const STOPPING_SIGNALS = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
 const DRAW_TIMEOUT_MS = 20_000;
-/** Clears the screen and its scrollback and hides the cursor. The window covers this terminal, but it
- *  shows through while the window catches up with the pane, so what is printed before the page draws,
- *  such as React's warnings, would flash there. */
 const BLANK_TERMINAL = "\x1b[2J\x1b[3J\x1b[H\x1b[?25l";
 
 export type PaneDocument = {
   readonly file: string;
   readonly tsx: string;
   readonly out: string;
-  /** The preview server's page. */
   readonly url: string;
 };
 
-/** The Rex pane a `rex-docx pane` runs in. */
 type RexPane = NonNullable<Pane["rex"]>;
 
-/** What the page answered: the expression's value, or the message of what it threw. */
 type Answer = { readonly ok?: unknown; readonly error?: string };
 
-/** What the pane answers a save with: the path saved to, null when the user cancelled, or why it failed. */
 type SaveAnswer = { readonly path: string | null } | { readonly error: string };
 
-/** A line the pane sends the window: an expression to evaluate in the page, or the save dialog to show. */
 type WindowRequest = { readonly expression: string } | { readonly save: SaveDialog };
 
-/** Names another program to run as the preview window, speaking its stdin and stdout protocol; the
- *  tests use it to stand in for the window. */
 const WINDOW_PROGRAM = "REX_DOCX_PREVIEW_WINDOW";
 
-/** Runs the preview window on the page until it exits and resolves with its exit status. Once the page
- *  has drawn, the console writes to the pane's log, since the window covers this terminal. */
 export async function showInPane({
   document,
   panes,
@@ -61,7 +40,6 @@ export async function showInPane({
 }: {
   readonly document: PaneDocument;
   readonly panes: string;
-  /** Where the workspaces live (workspace.ts), the document's among them when it has one. */
   readonly documents: string;
   readonly rex: RexPane;
 }): Promise<number> {
@@ -83,7 +61,6 @@ export async function showInPane({
 
   const ask = windowChannel(window);
   const evaluate = evaluator(ask);
-  // Recorded once the page has drawn, so the `rex-docx open` waiting on this pane returns a usable one.
   await drawn(window, evaluate, DRAW_TIMEOUT_MS);
   const save = (): Promise<SaveAnswer> => saveThroughDialog({ document, documents, ask });
   const evalPort = await serveRequests({ evaluate, save });
@@ -98,8 +75,6 @@ export async function showInPane({
   });
 }
 
-/** Shows the page what the agent in `$REX_DOCX_BESIDE`, the pane this one was opened beside, is doing.
- *  A pane opened without one shows nothing. */
 function showAgentStatus(session: string, evaluate: (expression: string) => Promise<Answer>): void {
   const block = process.env[BESIDE];
   if (block === undefined || block === "") return;
@@ -111,15 +86,11 @@ function showAgentStatus(session: string, evaluate: (expression: string) => Prom
   process.on("exit", stop);
 }
 
-/** The program built from webkit/preview.swift. Imported here, so only a pane needs
- *  dist/rex-docx-preview.bin built. */
 async function builtWindowProgram(): Promise<string> {
   const { previewWindowProgram } = await import("./preview-window.ts");
   return previewWindowProgram();
 }
 
-/** Sends each request to the window as a JSON line with an id, and resolves with the line it answers
- *  with under that id. */
 function windowChannel(window: ChildProcess): (request: WindowRequest) => Promise<Record<string, unknown>> {
   if (window.stdin === null || window.stdout === null) throw new Error("the preview window has no stdin or stdout");
   const stdin = window.stdin;
@@ -141,7 +112,6 @@ function windowChannel(window: ChildProcess): (request: WindowRequest) => Promis
   };
 }
 
-/** The window answers an expression `{ json }` with its value as JSON, `{}` for undefined, or `{ error }`. */
 function evaluator(ask: (request: WindowRequest) => Promise<Record<string, unknown>>): (expression: string) => Promise<Answer> {
   return async (expression) => {
     const reply = await ask({ expression });
@@ -150,8 +120,6 @@ function evaluator(ask: (request: WindowRequest) => Promise<Record<string, unkno
   };
 }
 
-/** Shows the save dialog over the page and saves the document where the user chose. The window answers
- *  `{ path }` with the file chosen, `{}` when the user cancelled, or `{ error }`. */
 async function saveThroughDialog({
   document,
   documents,
@@ -169,8 +137,6 @@ async function saveThroughDialog({
   return { path: saveDocument({ tsx, out, to: reply.path, workspace }) };
 }
 
-/** Answers each POST on a port of its own: one to / with what the page made of the expression in its
- *  body, one to /save with where the document was saved. */
 async function serveRequests({
   evaluate,
   save,
@@ -180,7 +146,6 @@ async function serveRequests({
 }): Promise<number> {
   const routes: Record<string, (body: string) => Promise<Answer | SaveAnswer>> = {
     "/": evaluate,
-    // A save that throws, such as a copy into a folder that is gone, is the answer, not the pane's end.
     "/save": () => save().catch((error: unknown) => ({ error: errorMessage(error) })),
   };
   const server = createServer(async (request, response) => {
@@ -202,14 +167,10 @@ async function serveRequests({
   return address.port;
 }
 
-/** React renders in load.ts's Worker, which keeps its own console and passes what it prints here, so
- *  this console needs only what a `Console` built on a stream has, not Bun's extras such as `write`. */
 export function logToStream(stream: NodeJS.WritableStream): void {
   globalThis.console = new Console(stream) as typeof globalThis.console;
 }
 
-/** The Rex pane this process runs in, from `REX_BLOCK`, failing at once outside Rex, where the window
- *  would exit. A Rex that sets only `REX_BLOCK` is asked for the session. */
 export async function rexPaneOf(env: NodeJS.ProcessEnv): Promise<RexPane> {
   const { REX_SESSION: session, REX_BLOCK: block } = env;
   if (block === undefined || block === "") {
@@ -218,10 +179,8 @@ export async function rexPaneOf(env: NodeJS.ProcessEnv): Promise<RexPane> {
   return { session: session === undefined || session === "" ? await currentSession() : session, block };
 }
 
-/** A drawn page shows the document's pages, or the error bar when its first render failed. */
 const DRAWN = `document.querySelector("[data-docx-page], [role=alert]") !== null`;
 
-/** Resolves once the page in the window has drawn; fails when the window exits first, or after `timeoutMs`. */
 async function drawn(window: ChildProcess, evaluate: (expression: string) => Promise<Answer>, timeoutMs: number): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while ((await evaluate(DRAWN)).ok !== true) {

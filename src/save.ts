@@ -1,20 +1,9 @@
-/** Saving a document: copying its rendered .docx to where the user wants it. A document in a workspace
- *  (workspace.ts) records where it was last saved, so its first save asks where, through the save
- *  dialog its pane's window shows, and later saves write to that file without asking, as any editor
- *  does. A path given on the command line is written without asking. */
-
 import { basename, dirname, extname, join } from "node:path";
 import { saveCopy } from "./output.ts";
 import { recordSave, type Workspace } from "./workspace.ts";
 
-/** What the save dialog starts with: the folder it shows, the file name it offers, and a line about
- *  the document, or null for none. */
 export type SaveDialog = { readonly directory: string; readonly name: string; readonly message: string | null };
 
-/** The dialog starts at the file last saved to; before the first save, at the .docx a converted
- *  document came from, or in the folder a new one was started in under its own name. A module outside
- *  a workspace starts at its output. A conversion that dropped something says so, for a user about to
- *  save over the original. */
 export function saveDialog({ tsx, out, workspace }: { readonly tsx: string; readonly out: string; readonly workspace: Workspace | null }): SaveDialog {
   const message = workspace === null ? null : conversionMessage(workspace);
   const start = startingFile({ tsx, out, workspace });
@@ -43,8 +32,6 @@ function conversionMessage({ origin }: Workspace): string | null {
   return `Converted from ${basename(origin.path)}: ${things} could not be kept`;
 }
 
-/** Copies the document's output to `to` (see `saveCopy`) and, for a document in a workspace, records
- *  the path written there, which it returns. */
 export function saveDocument({
   tsx,
   out,
@@ -53,7 +40,6 @@ export function saveDocument({
 }: {
   readonly tsx: string;
   readonly out: string;
-  /** An absolute path. */
   readonly to: string;
   readonly workspace: Workspace | null;
 }): string {
@@ -62,8 +48,6 @@ export function saveDocument({
   return path;
 }
 
-/** Asks the pane on `port` to save its document through the save dialog, and resolves with the path
- *  it was saved to, or null when the user cancelled. No timeout: the user takes the time they take. */
 export async function saveThroughPane(port: number): Promise<string | null> {
   let answer: unknown;
   try {

@@ -1,10 +1,3 @@
-/** The Worker that `loadTree` renders one module in. It imports the module, renders its default export
- *  to a document tree, answers once, and is ended.
- *
- *  `react` and `@react-docx/core` resolve to this program's own copies wherever the module lives, so
- *  nothing needs installing beside it and the hooks and the renderer share one React. What the module
- *  prints is passed to the program's console, which a pane sends to its log. */
-
 import { format } from "node:util";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -15,7 +8,6 @@ import * as jsxDevRuntime from "react/jsx-dev-runtime";
 import * as core from "@react-docx/core";
 import type { DocumentNode } from "@react-docx/core";
 
-/** What went wrong: `line` and `column` are 1-based positions in `file`, or null when nothing named one. */
 export type Failure = { readonly file: string; readonly line: number | null; readonly column: number | null; readonly message: string };
 
 export type Reply =
@@ -76,8 +68,6 @@ function toElement(exported: unknown): React.ReactElement | null {
   return null;
 }
 
-/** A module that did not compile is located where Bun's first message says, by its real path, since
- *  Bun names it either way; one that threw, at the first frame of its stack inside the source. */
 function failure(source: string, error: unknown): Failure {
   const located = buildMessages(error).find((message) => message.position !== null);
   if (located?.position) {

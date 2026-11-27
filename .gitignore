@@ -1,10 +1,8 @@
 node_modules/
 dist/
 
-# made by `rex-docx convert` and `rex-docx render` on the fixtures
 test/fixtures/*.tsx
 test/fixtures/*.edited.docx
 test/fixtures/assets/
 
-# planning notes, kept locally
 context/

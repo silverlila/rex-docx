@@ -3,8 +3,6 @@ import { panesDirectory, recordPane } from "../src/registry.ts";
 import { rexDocx, tempDirectory } from "./support/files.ts";
 import { paneEntry } from "./support/panes.ts";
 
-// evaluateInPage is reached through `rex-docx eval`, in a process of its own: read.test.ts replaces
-// src/evaluate.ts with mock.module, and that replacement holds for every test file Bun runs after it.
 
 type Answer = { readonly ok: unknown } | { readonly error: string };
 
@@ -14,7 +12,6 @@ afterEach(() => {
   for (const server of servers.splice(0)) server.stop(true);
 });
 
-/** A stand-in for a pane's eval port, answering each POSTed expression as the pane does. */
 function standInPane(answer: (expression: string) => Answer): Bun.Server<undefined> {
   return Bun.serve({
     hostname: "127.0.0.1",
@@ -28,14 +25,12 @@ function portOf(server: Bun.Server<undefined>): number {
   return server.port;
 }
 
-/** The port of a stand-in pane that answers until the test ends. */
 function serving(answer: (expression: string) => Answer): number {
   const server = standInPane(answer);
   servers.push(server);
   return portOf(server);
 }
 
-/** Runs `rex-docx eval EXPRESSION` on a pane in block:stand-in whose eval port is `port`. */
 async function evaluate(expression: string, port: number): Promise<{ code: number; stdout: string; stderr: string }> {
   const state = tempDirectory();
   const rex = { session: "session:test", block: "block:stand-in" };

@@ -5,8 +5,6 @@ import { writeReleaseFiles } from "../scripts/release.ts";
 import { releasesUrl, upgrade } from "../src/upgrade.ts";
 import { rexDocx, tempDirectory } from "./support/files.ts";
 
-/** A stand-in for a rex-docx at `version`: prints the version, and appends every other command it is
- *  given to `log`. */
 function standInProgram({ version, log }: { readonly version: string; readonly log: string }): string {
   return `#!/bin/sh
 if [ "$1" = --version ]; then echo ${version}; exit 0; fi
@@ -20,7 +18,6 @@ function writeProgram(path: string, source: string): void {
   chmodSync(path, 0o755);
 }
 
-/** A release at `version` as `bun run release` lays it out, holding stand-ins for both builds. */
 function standInRelease({ version, log }: { readonly version: string; readonly log: string }): string {
   const release = tempDirectory();
   const archives = ["arm64", "x64"].map((arch) => {
@@ -35,9 +32,6 @@ function standInRelease({ version, log }: { readonly version: string; readonly l
   return release;
 }
 
-/** Serves `release`, the latest release, at `version`, as GitHub serves a repository's release
- *  assets: under /releases/latest/download/ and /releases/download/v<version>/. Records each path
- *  asked for. */
 function serveRelease({ release, version }: { readonly release: string; readonly version: string }) {
   const requested: string[] = [];
   const assets = new RegExp(`^/releases/(?:latest/download|download/v${version.replaceAll(".", "\\.")})/([^/]+)$`);
@@ -58,7 +52,6 @@ const INSTALLED = `#!/bin/sh
 echo 0.1.0
 `;
 
-/** A directory holding an installed rex-docx 0.1.0, and a log its stand-ins append to. */
 function installation(): { readonly program: string; readonly log: string } {
   const bin = tempDirectory();
   writeProgram(join(bin, "rex-docx"), INSTALLED);

@@ -1,9 +1,11 @@
-/** The preview page. Each server event says a render finished; the page fetches the state and redraws
- *  in the same React root, so the document's DOM, and with it the scroll position, stays in place.
+/**
+ * The preview page.
  *
- *  DocxPreview lays a new document out once without page breaks before measuring them, and that pass
- *  is shorter than the paged result, which would pull the scroll position up. The root holds its old
- *  height through the update and lets go on the next frame, once the breaks are measured. */
+ * DocxPreview lays a new document out once without page breaks before measuring them, so that first
+ * pass is shorter than the paged result and would pull the scroll position up; the root holds its old
+ * height through an update and lets go on the next frame. DocxPreview also repaginates when fonts load,
+ * so the page count and width the labels and file strip use are kept current by a MutationObserver.
+ */
 
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -22,7 +24,6 @@ window.rexDocxSelection = selectedText;
 
 declare global {
   interface Window {
-    /** The window helper calls it after Cmd+=, Cmd+- or Cmd+0 with the new page zoom. */
     rexDocxZoomed: (zoom: number) => void;
   }
 }
@@ -37,8 +38,6 @@ function Preview({ state }: { state: PreviewState }) {
   );
 }
 
-/** Above the first page, as wide as it: where the document is from, and whether it is saved. It
- *  scrolls away with the document. */
 function FileStrip({ files, savedAt, save, failed }: { files: PreviewFiles; savedAt: number | null; save: SaveState | null; failed: boolean }) {
   return (
     <div className="files">
@@ -48,13 +47,10 @@ function FileStrip({ files, savedAt, save, failed }: { files: PreviewFiles; save
   );
 }
 
-/** A module outside a workspace is saved where it is, each time its .docx is written. */
 function Written({ at }: { at: number | null }) {
   return <span className="saved">{at === null ? "Not saved yet" : `Saved ${clockTime(at)}`}</span>;
 }
 
-/** A workspace's document: whether the user has saved it, where, and whether it was edited since. The
- *  folder gives way to the file's name and the time when the strip is too narrow for all three. */
 function Saved({ save }: { save: SaveState }) {
   switch (save.kind) {
     case "unsaved":
@@ -86,8 +82,6 @@ function clockTime(at: number): string {
   return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-/** A module the user named: its folder and name, and the .docx it writes. A workspace's module: the
- *  .docx it was converted from, or the template it was started from. */
 function Where({ files }: { files: PreviewFiles }) {
   switch (files.kind) {
     case "module":
@@ -100,7 +94,6 @@ function Where({ files }: { files: PreviewFiles }) {
         </span>
       );
     case "converted": {
-      // The folder gives way to the file's name when the strip is too narrow for both.
       const slash = files.from.lastIndexOf("/") + 1;
       return (
         <span className="where from" title={files.from}>
@@ -145,8 +138,6 @@ async function show(element: HTMLElement): Promise<void> {
   });
 }
 
-/** The page labels under each page ("Page 1 of 2", drawn by CSS) need the page count, and the file
- *  strip the page's width. DocxPreview repaginates when fonts load, so both are kept current. */
 new MutationObserver(() => {
   const pages = container.querySelectorAll("[data-docx-page]");
   const count = JSON.stringify(String(pages.length));
@@ -166,7 +157,6 @@ window.rexDocxZoomed = (zoom) => {
   hideZoom = setTimeout(() => zoomBadge.classList.remove("shown"), 1200);
 };
 
-/** Shows run one after another, so a slow fetch never replaces a newer state with an older one. */
 let shown = Promise.resolve();
 new EventSource("/events").onmessage = () => {
   shown = shown.then(() => show(container)).catch((error: unknown) => console.error("rex-docx preview:", error));

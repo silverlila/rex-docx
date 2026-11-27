@@ -1,4 +1,36 @@
-// rex-docx's preview window: a borderless WebKit window kept exactly over one Rex block.
+// rex-docx's preview window: a borderless WebKit window laid over one Rex block, since Rex draws its
+// blocks itself and cannot host a native view.
+//
+// Usage: rex-docx-preview URL, run in a Rex pane (REX_SESSION, REX_BLOCK). REX_DOCX_REX names the rex
+// program, and REX_DOCX_BESIDE the agent pane `docx_send` targets. It answers the pane's requests on
+// stdin, one JSON line each, on stdout; src/pane.ts holds their shapes. It exits when its block closes,
+// when stdin closes, or when its parent exits.
+//
+// What Rex does that the code has to follow:
+// - `session.view` rects are fractions of the window, and tiled and floating layers share one
+//   coordinate system: a rect already includes its layer's position, so a floating layer's bounds are
+//   not applied to it again.
+// - Rex animates splits, closes and zooms, but not border drags or a floating layer moving, so drags are
+//   followed live and the window hides through the animated changes.
+// - The floating canvas's top includes a 34pt title area when tabs are vertical and the toolbar is
+//   always shown. The chrome sizes were measured from Rex 0.1.0-preview.23; compact panes are split by a
+//   1pt rule under a 34pt header.
+// - Switching sessions in the Rex sidebar does not change a session's server-side layout; the session
+//   shown is read from the `lastFocusedSession` preference.
+// - Every `rex` command connects as a client, this helper's own included, so `client_connected` and
+//   `client_disconnected` events must not trigger a refresh, or it refreshes forever.
+// - Rex raises its normal window before the activation notification arrives, and activating an exposed
+//   sibling helper does not raise Rex through other apps. After activation, the mouse-down and Rex's new
+//   focused block can arrive up to about 0.25 s late.
+// - Bindings that belong to a key mode are ignored: Rex applies them only in that mode, which this
+//   window cannot see. An action from the config file, such as `docx_send`, runs on the server through
+//   `client.action`, and the app performs what it queues; the app's own actions, such as `pane.zoom`,
+//   go to the app through `client.perform`. `docx_send` without a target opens a picker this client
+//   cannot show.
+//
+// The window is `.transient`, so Mission Control hides it as part of Rex's window. Page zoom lays the
+// page out again at the new size, and the page is told through `rexDocxZoomed` so that it measures page
+// breaks in the same units.
 //
 // Adapted from leaf's WebKit pane (src/browser.swift in https://github.com/DeepanshuMishraa/leaf), under
 // the license below. Kept from it: following the block, the window's level and focus, and Rex's key
@@ -26,26 +58,11 @@
 //   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 //   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 //   SOFTWARE.
-//
-// Rex draws its blocks itself and cannot host a native view, so this helper owns a window and follows
-// the block: the session layout (fractions of the window) comes from `rex api call session.view`,
-// refreshed whenever the session emits an event; the Rex window's frame comes from the window server
-// every frame; the space Rex's own chrome takes (sidebar, toolbar, gaps, headers) comes from Rex's
-// preferences. The page floats while Rex or this helper is frontmost; otherwise it sits just above Rex.
-//
-// Usage: rex-docx-preview URL, run in a Rex pane (REX_SESSION, REX_BLOCK). REX_DOCX_REX names the rex
-// program. Each line on stdin, {"id": 1, "expression": "…"}, is evaluated in the page, and answered on
-// stdout as {"id": 1, "json": "<the value as JSON>"} (absent for undefined) or {"id": 1, "error": "…"}.
-// A line {"id": 2, "save": {"directory": "…", "name": "…", "message": "…" or null}} shows the save
-// dialog over the page, starting there, and is answered {"id": 2, "path": "…"} with the file chosen,
-// {"id": 2} when the user cancels, or {"id": 2, "error": "…"}.
-// The helper exits when its block closes, when stdin closes, or when its parent exits.
 
 import AppKit
 import UniformTypeIdentifiers
 import WebKit
 
-// MARK: - Rex
 
 enum Rex {
     static let program = ProcessInfo.processInfo.environment["REX_DOCX_REX"] ?? "rex"
@@ -81,21 +98,15 @@ enum Rex {
     static func background(_ work: @escaping () -> Void) { queue.async(execute: work) }
 }
 
-/// Where a block sits in the active window, as fractions of the pane area.
 struct Placement: Equatable {
     let rect: CGRect
     let focused: Bool
     let floating: Bool
-    /// The correction for the gaps introduced by each split above the block.
     let gapOffset: CGRect
-    /// The outer floating layer, in the same normalized coordinates as `rect`.
     let layerBounds: CGRect?
     var layerID: String? = nil
     var upperLayers: [CGRect] = []
 
-    /// A step of a border being dragged: the block stays tiled in the same layer and no edge moves
-    /// more than `dragStep` of the pane area. Rex animates the bigger changes (a split, a close, a
-    /// zoom), which the window steps out of the way of; a drag it follows as it goes.
     func isDragStep(from old: Placement?) -> Bool {
         let dragStep: CGFloat = 0.08
         guard let old, !floating, !old.floating, layerID == old.layerID else { return false }
@@ -103,7 +114,6 @@ struct Placement: Equatable {
                abs(rect.minY - old.rect.minY) <= dragStep && abs(rect.maxY - old.rect.maxY) <= dragStep
     }
 
-    /// The floating layer moved or changed size, but the block kept its slot within it.
     func followsLayer(from old: Placement?) -> Bool {
         guard let old, floating, old.floating, let layerID, old.layerID == layerID,
               let a = old.layerBounds, let b = layerBounds,
@@ -129,9 +139,6 @@ enum SessionView {
                       width: numbers[2].doubleValue, height: numbers[3].doubleValue)
     }
 
-    /// Finds a block in a layout tree and carries the split-gap correction back
-    /// up to the layer's coordinate system. Rex's rects already include the
-    /// layer's position, so a floating layer's bounds must not be applied again.
     static func find(_ block: String, in node: Any?) -> BlockPlacement? {
         if let object = node as? [String: Any] {
             if object["block_id"] as? String == block, let rect = rect(object["rect"]) {
@@ -174,8 +181,6 @@ enum SessionView {
         return false
     }
 
-    /// The block's place in the active window. Tiled and floating layers share
-    /// the same normalized coordinate system in `session.view`.
     static func placement(_ view: [String: Any], block: String) -> Placement? {
         guard let active = view["active_window_id"] as? String,
               let window = (view["windows"] as? [[String: Any]])?.first(where: { $0["window_id"] as? String == active })
@@ -190,7 +195,6 @@ enum SessionView {
             guard let kind = layer["kind"] as? String, kind == "tiled" || kind == "floating",
                   layer["state"] as? String != "minimized",
                   let found = find(block, in: layer["layout"]) else { continue }
-            // Higher floating layers may cover the page.
             var upperLayers = [CGRect]()
             for upper in layers.dropFirst(index + 1) {
                 guard upper["state"] as? String != "minimized", let layout = upper["layout"], !(layout is NSNull) else { continue }
@@ -205,13 +209,9 @@ enum SessionView {
     }
 }
 
-/// The space Rex's window chrome takes around and between tiled panes, read
-/// from Rex's own preferences so it tracks the person's settings.
 struct Chrome: Equatable {
     var top: CGFloat, left: CGFloat, right: CGFloat, bottom: CGFloat
     var gap: CGFloat, header: CGFloat, radius: CGFloat
-    /// The top of Rex's floating canvas, which can include a title area that
-    /// the tiled pane area does not have when tabs are vertical.
     var floatTop: CGFloat
 
     static let cardRadius: CGFloat = 10
@@ -235,8 +235,6 @@ struct Chrome: Equatable {
         CFPreferencesAppSynchronize(domain)
         let compact = setting("paneDensity") as? String == "compact"
         let edge: CGFloat = compact ? 0 : 8
-        // Measured by leaf from Rex 0.1.0-preview.23. Compact panes are split
-        // by a 1pt rule under a 34pt header.
         var chrome = Chrome(top: compact ? 41 : 46, left: edge, right: edge, bottom: edge,
                             gap: compact ? 1 : 8, header: compact ? 34 : 36, radius: compact ? 0 : cardRadius,
                             floatTop: compact ? 41 : 46)
@@ -255,7 +253,6 @@ struct Chrome: Equatable {
         return chrome
     }
 
-    /// Rex's light or dark choice; nil when it follows macOS.
     static func appearance() -> NSAppearance? {
         CFPreferencesAppSynchronize(domain)
         switch setting("appearance") as? String {
@@ -265,7 +262,6 @@ struct Chrome: Equatable {
         }
     }
 
-    /// The outer frame of a Rex floating layer in screen points, with a top-left origin.
     func floatingFrame(_ layer: CGRect, in window: CGRect) -> CGRect {
         let width = window.width - left - right
         let height = window.height - floatTop - bottom
@@ -274,14 +270,12 @@ struct Chrome: Equatable {
                       width: layer.width * width, height: layer.height * height)
     }
 
-    /// The block's body in screen points (top-left origin), inside `window`.
     func body(_ placement: Placement, in window: CGRect) -> CGRect? {
         let top = placement.floating ? floatTop : self.top
         let width = window.width - left - right
         let height = window.height - top - bottom
         let fraction = placement.rect
         let gapOffset = placement.gapOffset
-        // Gap corrections are signed. CGRect's minX/width accessors standardize negative sizes.
         let x = window.minX + left + fraction.minX * width + gapOffset.origin.x * gap
         let y = window.minY + top + fraction.minY * height + gapOffset.origin.y * gap
         let right = x + fraction.width * width + gapOffset.size.width * gap
@@ -305,7 +299,6 @@ struct RexWindow {
 }
 
 enum WindowServer {
-    /// On-screen windows front to back.
     static func list() -> [[String: Any]] {
         CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
     }
@@ -328,7 +321,6 @@ enum WindowServer {
         }
     }
 
-    /// One window's current bounds, if it's still on screen.
     static func bounds(of number: CGWindowID) -> CGRect? {
         let info = CGWindowListCopyWindowInfo([.optionIncludingWindow], number) as? [[String: Any]] ?? []
         guard let item = info.first, (item[kCGWindowIsOnscreen as String] as? Bool) ?? false,
@@ -337,9 +329,7 @@ enum WindowServer {
     }
 }
 
-// MARK: - Rex key bindings
 
-/// A key chord as Rex writes it, such as "shift+cmd+s".
 struct Chord: Hashable {
     let modifiers: NSEvent.ModifierFlags.RawValue
     let key: String
@@ -388,7 +378,6 @@ struct Binding {
     let args: Any?
 }
 
-// MARK: - The window
 
 final class PaneWindow: NSWindow {
     override var canBecomeKey: Bool { true }
@@ -403,7 +392,6 @@ final class Preview: NSObject, WKNavigationDelegate {
     let root = NSView()
     let web: WKWebView
 
-    // Layout tracking
     var chrome = Chrome.current()
     var placement: Placement?
     var rex: RexWindow?
@@ -418,20 +406,16 @@ final class Preview: NSObject, WKNavigationDelegate {
     var events: Process?
     let parent = getppid()
 
-    // Focus and keys
     var wasFocusedInRex = false
     var appClient: String?
     var bindings: [Binding] = []
-    /// The start of a multi-key binding.
     var pendingPrefix: [Chord]?
     var forwardedAt = Date.distantPast
     var lastExternalClick: (point: NSPoint, time: TimeInterval)?
     var focusRequestedByActivation: TimeInterval?
     var reclaimAfterRefresh: TimeInterval?
-    /// Focus asked for before the window was first placed.
     var focusWhenShown = false
     var ticks = 0
-    /// Rex's palette or another of its windows is over the pane.
     var coveredByRex = false
 
     init(session: String, block: String, page: URL) {
@@ -453,8 +437,6 @@ final class Preview: NSObject, WKNavigationDelegate {
         window.backgroundColor = .clear
         window.hasShadow = false
         window.level = .normal
-        // Transient: part of Rex's window, so Mission Control hides it rather
-        // than laying it out as a window of its own.
         window.collectionBehavior = [.transient, .fullScreenAuxiliary, .ignoresCycle]
         window.title = "rex-docx"
         window.animationBehavior = .none
@@ -477,9 +459,7 @@ final class Preview: NSObject, WKNavigationDelegate {
         NSApp.appearance = wanted
     }
 
-    // MARK: Page
 
-    /// The preview stays on its page; a link in the document opens in the person's browser.
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url, url.host != page.host || url.port != page.port else {
@@ -494,7 +474,6 @@ final class Preview: NSObject, WKNavigationDelegate {
         web.reload()
     }
 
-    /// Answers one request from stdin: an expression to evaluate, or the save dialog to show.
     func answer(_ line: Data) {
         guard let request = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
               let id = request["id"] else { return }
@@ -512,7 +491,6 @@ final class Preview: NSObject, WKNavigationDelegate {
         FileHandle.standardOutput.write(data + Data("\n".utf8))
     }
 
-    /// The expression's value as JSON, or what it threw.
     func evaluate(_ expression: String, id: Any) {
         web.callAsyncJavaScript("return JSON.stringify(await (\(expression)));", arguments: [:], in: nil, in: .page) { result in
             var reply: [String: Any] = ["id": id]
@@ -527,8 +505,6 @@ final class Preview: NSObject, WKNavigationDelegate {
         }
     }
 
-    /// Shows the save dialog as a sheet on this window, which takes the focus so the person can type a
-    /// name, and answers with the file chosen. macOS asks before a file is replaced.
     func askWhereToSave(_ options: [String: Any], id: Any) {
         guard shown else {
             Preview.reply(["id": id, "error": "the pane is not on screen, so it cannot show the save dialog; give rex-docx save a PATH"])
@@ -572,10 +548,8 @@ final class Preview: NSObject, WKNavigationDelegate {
         }
     }
 
-    // MARK: Following the block
 
     func start() {
-        // Switching sessions in the Rex sidebar need not change this session's server-side layout.
         shownSession = Chrome.shownSession()
         let poll = Timer(timeInterval: 0.03, repeats: true) { [weak self] _ in
             guard let self else { return }
@@ -646,8 +620,6 @@ final class Preview: NSObject, WKNavigationDelegate {
         }
     }
 
-    /// Every `rex` command, this helper's own included, connects as a client;
-    /// refreshing on those events would refresh forever.
     static func changesLayout(_ line: Data) -> Bool {
         guard let object = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
               let payload = object["payload"] as? [String: Any],
@@ -656,7 +628,6 @@ final class Preview: NSObject, WKNavigationDelegate {
         return type != "client_connected" && type != "client_disconnected"
     }
 
-    /// Fetches the session layout, one request at a time.
     func refresh() {
         if refreshing { refreshAgain = true; return }
         refreshing = true
@@ -674,14 +645,10 @@ final class Preview: NSObject, WKNavigationDelegate {
                 missing = 0
             } else {
                 missing += 1
-                // Closed in Rex: nothing is left to show.
                 if missing >= 2 { shutDown() }
             }
             let next = SessionView.placement(view, block: block)
-            // Rex animates panes into place. Following that animation would
-            // lag it, so step out of the way and come back once it settles.
             let followsLayer = next?.followsLayer(from: placement) == true
-            // Mid-settle, a small step still waits for the animation that started the settle.
             let dragStep = Date() >= settleUntil && next?.isDragStep(from: placement) == true
             if !followsLayer && !dragStep && (next?.rect != placement?.rect || next?.floating != placement?.floating || next?.gapOffset != placement?.gapOffset) {
                 settleUntil = Date().addingTimeInterval(0.28)
@@ -713,8 +680,6 @@ final class Preview: NSObject, WKNavigationDelegate {
     func follow() {
         guard sessionIsShown else { focusWhenShown = false; hide(); return }
         ticks &+= 1
-        // Rex's window only moves while Rex (or this pane) is in front;
-        // otherwise a few checks a second are enough.
         let watching = NSApp.isActive || rexIsActive
         if !watching && ticks % 10 != 0 { return }
         guard let placement, Date() >= settleUntil else { hide(); return }
@@ -725,8 +690,6 @@ final class Preview: NSObject, WKNavigationDelegate {
         }
         guard let target = rex, let bounds, let primary = NSScreen.screens.first?.frame.height else { hide(); return }
         guard let body = chrome.body(placement, in: bounds) else { hide(); return }
-        // Rex's palette and dialogs are windows of their own over the pane;
-        // they must stay on top and keep the keyboard, so give way to them.
         if !shown || !watching || ticks % 3 == 0 {
             let covered = rexOverlay(covering: body, of: target)
             if !covered && coveredByRex && rexIsActive {
@@ -746,7 +709,6 @@ final class Preview: NSObject, WKNavigationDelegate {
             lastFrame = frame
         }
         let radius = placement.floating ? Chrome.cardRadius : chrome.radius
-        // Only the bottom corners are round: the pane's header sits above the page.
         if root.layer?.cornerRadius != radius {
             root.layer?.cornerRadius = radius
             root.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
@@ -775,13 +737,9 @@ final class Preview: NSObject, WKNavigationDelegate {
         }
     }
 
-    /// Whether another window of Rex's, in front of its main window, overlaps
-    /// `body` (screen points, top-left origin): the palette, a dialog, or a
-    /// second Rex window.
     func rexOverlay(covering body: CGRect, of rex: RexWindow) -> Bool {
         for item in WindowServer.list() {
             guard let number = item[kCGWindowNumber as String] as? CGWindowID else { continue }
-            // The list runs front to back: past Rex's window, nothing covers it.
             if number == rex.number { return false }
             guard item[kCGWindowOwnerPID as String] as? pid_t == rex.pid,
                   let layer = item[kCGWindowLayer as String] as? Int,
@@ -793,11 +751,9 @@ final class Preview: NSObject, WKNavigationDelegate {
         return false
     }
 
-    /// Whether only preview windows lie between this window and Rex's.
     func directlyAbove(_ rexNumber: CGWindowID) -> Bool {
         let mine = CGWindowID(window.windowNumber)
         let ownName = ProcessInfo.processInfo.processName
-        // `above` runs front to back; walk back from the window right above Rex.
         for item in WindowServer.above(rexNumber).reversed() {
             guard let number = item[kCGWindowNumber as String] as? CGWindowID else { continue }
             if number == mine { return true }
@@ -808,7 +764,6 @@ final class Preview: NSObject, WKNavigationDelegate {
         return false
     }
 
-    /// Stops the `rex events` watcher, then exits: every way out goes here.
     func shutDown() -> Never {
         events?.terminationHandler = nil
         events?.terminate()
@@ -821,7 +776,6 @@ final class Preview: NSObject, WKNavigationDelegate {
         shown = false
     }
 
-    // MARK: Focus
 
     var rexIsActive: Bool {
         guard let pid = rex?.pid else { return false }
@@ -835,7 +789,6 @@ final class Preview: NSObject, WKNavigationDelegate {
         if focused && !wasFocusedInRex && rexIsActive && reclaimAfterRefresh == nil {
             takeFocus()
         } else if !focused && wasFocusedInRex && NSApp.isActive {
-            // Rex moved focus to another pane, by a forwarded key or its API.
             activateRex()
         }
     }
@@ -846,7 +799,6 @@ final class Preview: NSObject, WKNavigationDelegate {
         updateLevel(for: app.processIdentifier, executable: executable, body: body)
     }
 
-    // Rex raises its normal window before the activation notification arrives.
     func updateLevel(for pid: pid_t, executable: URL?, body: CGRect? = nil) {
         let sibling = executable != nil && executable == Bundle.main.executableURL
         var raise = pid == rex?.pid || pid == getpid()
@@ -854,7 +806,6 @@ final class Preview: NSObject, WKNavigationDelegate {
             let paneBody = body ?? placement.flatMap { placement in
                 WindowServer.bounds(of: host.number).flatMap { chrome.body(placement, in: $0) }
             }
-            // Activating an exposed sibling does not raise Rex through other apps.
             if let paneBody {
                 raise = !Self.coveredByOtherApp(paneBody, above: WindowServer.above(host.number), host: host.pid, sibling: pid)
             }
@@ -882,7 +833,6 @@ final class Preview: NSObject, WKNavigationDelegate {
         guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
         updateLevel(for: app.processIdentifier, executable: app.executableURL)
         guard app.processIdentifier == rex?.pid, sessionIsShown else { return }
-        // The mouse-down and Rex's new focused block can arrive after activation.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             guard let self, self.sessionIsShown, self.rexIsActive else { return }
             self.requestFocusAfterRefresh()
@@ -894,7 +844,6 @@ final class Preview: NSObject, WKNavigationDelegate {
         guard sessionIsShown, placement?.focused == true, !coveredByRex, rexIsActive,
               Date().timeIntervalSince(forwardedAt) > 1 else { return }
         guard shown else {
-            // During layout animation lastFrame still belongs to the previous placement.
             if Date() < settleUntil { focusRequestedByActivation = requestedAt }
             return
         }
@@ -903,7 +852,6 @@ final class Preview: NSObject, WKNavigationDelegate {
 
     func clickedOutsidePane(at time: TimeInterval) -> Bool {
         guard let click = lastExternalClick, time - click.time <= 0.75 else { return false }
-        // Both are AppKit screen points: extend upwards from the body to include its header.
         var pane = lastFrame
         pane.size.height += chrome.header
         return !pane.contains(click.point)
@@ -923,16 +871,13 @@ final class Preview: NSObject, WKNavigationDelegate {
         NSRunningApplication(processIdentifier: pid)?.activate()
     }
 
-    /// Clicking into this window makes its block Rex's focused one.
     func windowBecameKey() {
         guard placement?.focused == false else { return }
         let session = session, block = block
         Rex.background { _ = Rex.call("session.focus_block", ["session_id": session, "block_id": block]) }
     }
 
-    // MARK: Zoom
 
-    /// The page zoom steps Cmd+= and Cmd+- move through, as in Safari.
     static let zoomSteps: [CGFloat] = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 
     @objc func zoomIn() { zoom(to: Preview.zoomSteps.first { $0 > web.pageZoom + 0.001 } ?? web.pageZoom) }
@@ -942,8 +887,6 @@ final class Preview: NSObject, WKNavigationDelegate {
         zoom(to: 1)
     }
 
-    /// Page zoom lays the page out again at the new size, so the preview measures its page breaks in
-    /// the same units as before; the page shows the new zoom for a moment.
     func zoom(to level: CGFloat) {
         web.pageZoom = level
         web.evaluateJavaScript("window.rexDocxZoomed?.(\(level))")
@@ -955,9 +898,7 @@ final class Preview: NSObject, WKNavigationDelegate {
         shutDown()
     }
 
-    // MARK: Rex shortcuts
 
-    /// Shortcuts that stay with the page even when Rex binds them.
     static let reserved: Set<Chord> = Set(["cmd+c", "cmd+a", "cmd+w", "cmd+q"].compactMap(Chord.init))
 
     func loadBindings() {
@@ -969,8 +910,6 @@ final class Preview: NSObject, WKNavigationDelegate {
                 for item in object["bindings"] as? [[String: Any]] ?? [] {
                     guard let action = item["action"] as? String, action != "pane.send_key",
                           let keys = item["keys"] as? [String] else { continue }
-                    // A key mode's bindings apply only while Rex is in that mode,
-                    // which this window can't see; outside it the key is the page's.
                     if let mode = item["mode"] as? String, !mode.isEmpty { continue }
                     let chords = keys.compactMap(Chord.init)
                     guard !chords.isEmpty, chords.count == keys.count,
@@ -990,9 +929,7 @@ final class Preview: NSObject, WKNavigationDelegate {
         }
     }
 
-    /// Handles a key that Rex binds; false lets the page and menus have it.
     func handleRexKey(_ event: NSEvent) -> Bool {
-        // Keys typed in the save dialog stay with it.
         guard event.window === window, let chord = Chord(event), !bindings.isEmpty else { return false }
         let typed = (pendingPrefix ?? []) + [chord]
         if let binding = bindings.first(where: { $0.keys == typed }) {
@@ -1009,22 +946,16 @@ final class Preview: NSObject, WKNavigationDelegate {
         return swallowed
     }
 
-    /// The agent pane this document was opened beside, which Shift+Cmd+E sends the selection to.
     static let agent = ProcessInfo.processInfo.environment["REX_DOCX_BESIDE"].flatMap { $0.isEmpty ? nil : $0 }
 
-    /// Runs a binding's action as Rex would for its key. An action from the config file, such as
-    /// docx_send, runs on the server through `client.action`, and the app performs what it queues;
-    /// the app's own actions, such as pane.zoom, only the app can perform, so they go to it directly.
     func perform(_ binding: Binding) {
         forwardedAt = Date()
         var input: [String: Any] = ["action": binding.action, "session_id": session, "block_id": block, "origin": "key"]
         if let args = binding.args, !(args is NSNull) {
             input["args"] = args
         } else if binding.action == "docx_send", let agent = Preview.agent {
-            // Without a target it asks which pane in a picker, which this window's client cannot show.
             input["args"] = ["target": agent]
         }
-        // Actions that open Rex UI need Rex in front to take the typing.
         let staysHere = binding.action.hasPrefix("pane.resize") || binding.action == "pane.zoom"
         if !staysHere { activateRex() }
         let client = appClient
@@ -1048,7 +979,6 @@ final class Preview: NSObject, WKNavigationDelegate {
     }
 }
 
-// MARK: - App
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let preview: Preview
@@ -1065,7 +995,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return self.preview.handleRexKey(event) ? nil : event
         }
         preview.start()
-        // Wait for the first layout so the window appears in place, focused.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.preview.takeFocus() }
     }
 
@@ -1104,7 +1033,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 }
 
-// MARK: - Main
 
 let environment = ProcessInfo.processInfo.environment
 guard CommandLine.arguments.count == 2, let page = URL(string: CommandLine.arguments[1]),

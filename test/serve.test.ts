@@ -20,7 +20,6 @@ async function serve(args: readonly string[], cwd: string, env: NodeJS.ProcessEn
   return served;
 }
 
-/** The only workspace under the state directory `state`. */
 function onlyWorkspace(state: string): string {
   const [workspace, ...others] = workspaces(state);
   if (workspace === undefined || others.length > 0) throw new Error(`expected one workspace, found ${workspaces(state).length}`);
@@ -33,7 +32,6 @@ async function fetchState(url: string): Promise<PreviewState> {
   return decodeState(await response.text());
 }
 
-/** The server's event stream: `next()` resolves with the data of the next event. */
 async function openEvents(url: string): Promise<{ next: () => Promise<string>; close: () => Promise<void> }> {
   const response = await fetch(new URL("events", url));
   expect(response.headers.get("content-type")).toBe("text/event-stream");
@@ -56,8 +54,6 @@ async function openEvents(url: string): Promise<{ next: () => Promise<string>; c
   };
 }
 
-/** Follows the event stream until the fetched state satisfies `accept`, and returns that state.
- *  Each event must be a new version, and each must be followed by a fetch. */
 async function stateAfterEvents(url: string, accept: (state: PreviewState) => boolean, edit: () => void): Promise<PreviewState> {
   const events = await openEvents(url);
   try {
@@ -190,7 +186,6 @@ describe("rex-docx serve", () => {
   it("renders an edit saved while the first render is still running", async () => {
     const directory = tempDirectory();
     const module = join(directory, "doc.tsx");
-    // The first version says it has started rendering, then takes a second and a half to finish.
     writeFileSync(
       module,
       `import { writeFileSync } from "node:fs";

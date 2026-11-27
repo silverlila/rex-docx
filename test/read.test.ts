@@ -11,8 +11,6 @@ const evaluateInPage = mock<typeof Evaluate.evaluateInPage>(async () => expect.u
 mock.module("../src/evaluate.ts", () => ({ evaluateInPage }));
 
 describe("finding the pane to read", () => {
-  /** A registry of up to two live panes. Entries are keyed by pid, so the second borrows the pid of
-   *  another live process: this one's parent. */
   function registry(entries: readonly { tsx: string; session: string; block: string }[]): string {
     const panes = tempDirectory();
     const pids = [process.pid, process.ppid];
@@ -128,7 +126,6 @@ describe("what rex-docx text and selection print", () => {
   });
 
   it("counts the pages from 1, adding the number a page shows when that is another", async () => {
-    // The pages as the preview marks them: a cover numbered in Roman numerals, then the body from 1.
     evaluateInPage.mockResolvedValueOnce({
       error: null,
       pages: [

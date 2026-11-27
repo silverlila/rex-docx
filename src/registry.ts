@@ -1,35 +1,23 @@
-/** The open document panes. Each `rex-docx pane` records itself as `<pid>.json` in one directory while
- *  it runs and removes the file on exit; a pane killed before it could is recognised by its dead pid. */
-
 import { createHash } from "node:crypto";
 import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 export type Pane = {
-  /** The file the pane was opened with, .docx or .tsx. */
   readonly file: string;
-  /** The module it renders: the document's identity. */
   readonly tsx: string;
-  /** Where each good render is written. */
   readonly out: string;
-  /** The preview page. */
   readonly url: string;
-  /** Where the pane evaluates JavaScript in its page (see evaluate.ts). */
   readonly evalPort: number;
-  /** Where the pane's server writes its diagnostics, since the preview window covers its terminal. */
   readonly log: string;
   readonly pid: number;
-  /** The Rex pane it runs in, or null when it was started outside Rex. */
   readonly rex: { readonly session: string; readonly block: string } | null;
 };
 
-/** `$XDG_STATE_HOME/rex-docx`, by default `~/.local/state/rex-docx`: where rex-docx keeps its state. */
 export function stateDirectory(env: NodeJS.ProcessEnv = process.env): string {
   return join(env.XDG_STATE_HOME ?? join(homedir(), ".local", "state"), "rex-docx");
 }
 
-/** `$XDG_STATE_HOME/rex-docx/panes`, by default `~/.local/state/rex-docx/panes`. */
 export function panesDirectory(env: NodeJS.ProcessEnv = process.env): string {
   return join(stateDirectory(env), "panes");
 }
@@ -38,7 +26,6 @@ export function logPath(directory: string, pid: number): string {
   return join(directory, `${pid}.log`);
 }
 
-/** Written whole under a temporary name and renamed, so a reader never sees half an entry. */
 export function recordPane(directory: string, pane: Pane): void {
   mkdirSync(directory, { recursive: true });
   const path = entryPath(directory, pane.pid);
@@ -46,13 +33,11 @@ export function recordPane(directory: string, pane: Pane): void {
   renameSync(`${path}.tmp`, path);
 }
 
-/** Removes the pane's entry and its log. */
 export function forgetPane(directory: string, pid: number): void {
   rmSync(entryPath(directory, pid), { force: true });
   rmSync(logPath(directory, pid), { force: true });
 }
 
-/** The recorded panes whose process is still running, oldest pid first. */
 export function livePanes(directory: string): Pane[] {
   let names: string[];
   try {
@@ -68,7 +53,6 @@ export function livePanes(directory: string): Pane[] {
     .sort((a, b) => a.pid - b.pid);
 }
 
-/** A pane that cannot start leaves why, keyed by its Rex block, for the `rex-docx open` waiting on it. */
 export function recordPaneFailure(directory: string, block: string, message: string): void {
   mkdirSync(directory, { recursive: true });
   const path = failurePath(directory, block);
@@ -76,7 +60,6 @@ export function recordPaneFailure(directory: string, block: string, message: str
   renameSync(`${path}.tmp`, path);
 }
 
-/** The failure the pane in `block` recorded, removed as it is read; null when it recorded none. */
 export function takePaneFailure(directory: string, block: string): string | null {
   const path = failurePath(directory, block);
   try {
@@ -89,12 +72,9 @@ export function takePaneFailure(directory: string, block: string): string | null
   }
 }
 
-/** Claims the opening of a pane for the document `tsx`, so two `rex-docx open`s cannot both split one.
- *  False while another running process holds the claim; a claim left by a dead process is taken over. */
 export function claimOpening(directory: string, tsx: string): boolean {
   mkdirSync(directory, { recursive: true });
   const path = openingPath(directory, tsx);
-  // Linking a written file into place creates the claim with its pid already in it, or fails.
   const written = `${path}.${process.pid}.tmp`;
   writeFileSync(written, String(process.pid));
   try {
@@ -130,7 +110,6 @@ function openingPath(directory: string, tsx: string): string {
   return join(directory, `opening-${createHash("sha256").update(tsx).digest("hex").slice(0, 24)}`);
 }
 
-/** The pid in a claim file, or null when the file is gone or not yet written. */
 function readOwner(path: string): number | null {
   try {
     const pid = Number.parseInt(readFileSync(path, "utf8"), 10);
@@ -141,7 +120,6 @@ function readOwner(path: string): number | null {
   }
 }
 
-/** The entry, or none when its pane removed it between listing the directory and reading it. */
 function readPane(path: string): Pane[] {
   try {
     return [parsePane(path)];

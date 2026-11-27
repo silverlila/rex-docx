@@ -16,9 +16,6 @@ const USER_CONFIG = `-- My Rex config.
 rex.bind("cmd+shift+o", "open_pr")
 `;
 
-/** A `rex` that records each call's arguments, one line per call. Its `config check` reports an error,
- *  as Rex does, when the test says it fails, or when the config still requires "docx" and there is no
- *  docx.lua beside it. */
 const FAKE_REX = `#!/bin/sh
 printf '%s\\n' "$*" >> "$FAKE_REX_LOG"
 case "$1 $2" in
@@ -43,11 +40,9 @@ type Rex = {
   readonly config: string;
   readonly plugin: string;
   readonly env: NodeJS.ProcessEnv;
-  /** The `rex` calls made so far, one argument list per line. */
   readonly calls: () => string[];
 };
 
-/** A temp Rex config directory, holding `init.lua` when `config` is given, and a fake `rex` on PATH. */
 function rexWith(config: string | null, { checkFails = false } = {}): Rex {
   const directory = join(tempDirectory(), "rex");
   mkdirSync(directory);
@@ -77,12 +72,10 @@ function rexCommand(action: string, rex: Rex) {
   return rexDocx(["rex", action], tempDirectory(), rex.env);
 }
 
-/** The plugin as install should write it: the source, running the rex-docx that installed it. */
 function pluginRunning(program: string): string {
   return readFileSync(PLUGIN_SOURCE, "utf8").replace('local rex_docx = "rex-docx"', `local rex_docx = "${program}"`);
 }
 
-/** The old install.sh's docx.lua, a symlink into a checkout. */
 function oldLink(rex: Rex): string {
   const link = join(rex.config, "..", "docx.lua");
   symlinkSync("/Users/someone/rex-docx/rex/docx.lua", link);

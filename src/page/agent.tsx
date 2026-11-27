@@ -1,8 +1,3 @@
-/** What the agent beside the pane is doing, drawn as a pill at the foot of the preview. The pane watches
- *  that agent's program status in Rex (src/agent-status.ts) and calls `rexDocxAgent(status)` through
- *  the eval port each time it changes; null hides the pill. The pill takes no clicks, so it never
- *  gets in the way of selecting text under it. */
-
 import { createRoot } from "react-dom/client";
 import type { AgentStatus } from "./state.ts";
 

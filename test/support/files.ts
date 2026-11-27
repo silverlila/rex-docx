@@ -14,12 +14,10 @@ const BIN = fileURLToPath(new URL("../../bin/rex-docx", import.meta.url));
 const FIXTURES = fileURLToPath(new URL("../fixtures/", import.meta.url));
 const FAKE_WINDOW = fileURLToPath(new URL("./window.ts", import.meta.url));
 
-/** A fresh directory under the system temp directory, outside this repo. */
 export function tempDirectory(): string {
   return mkdtempSync(join(tmpdir(), "rex-docx-test-"));
 }
 
-/** Copies a fixture into a fresh temp directory and returns that directory. */
 export function tempCopy(fixture: string): string {
   const directory = tempDirectory();
   copyFileSync(join(FIXTURES, fixture), join(directory, fixture));
@@ -28,13 +26,10 @@ export function tempCopy(fixture: string): string {
 
 export type CliResult = { readonly code: number; readonly stdout: string; readonly stderr: string };
 
-/** This process's environment with `env` laid over it, and rex-docx's state, its workspaces among it,
- *  in a fresh temp directory unless `env` names one, so a test never writes to the user's. */
 function cliEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return { ...process.env, XDG_STATE_HOME: tempDirectory(), ...env };
 }
 
-/** Runs the CLI in `cwd`, with `env` laid over this process's environment. */
 export async function rexDocx(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv = {}): Promise<CliResult> {
   try {
     const { stdout, stderr } = await promisify(execFile)(BIN, [...args], { cwd, env: cliEnvironment(env) });
@@ -47,12 +42,10 @@ export async function rexDocx(args: readonly string[], cwd: string, env: NodeJS.
 
 export type Served = {
   readonly url: string;
-  /** Everything the server has written to stderr so far. */
   readonly stderr: () => string;
   readonly stop: () => void;
 };
 
-/** Starts `rex-docx serve` and resolves with the URL it prints as its first line. */
 export async function serveDocument(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv = {}): Promise<Served> {
   const child = spawn(BIN, ["serve", ...args], { cwd, env: cliEnvironment(env) });
   let stdout = "";
@@ -70,16 +63,11 @@ export async function serveDocument(args: readonly string[], cwd: string, env: N
 }
 
 export type OpenPane = {
-  /** The pane's registry entry. */
   readonly pane: Pane;
-  /** The save dialogs the window was asked to show, in order. */
   readonly dialogs: () => unknown[];
   readonly stop: () => Promise<void>;
 };
 
-/** Runs `rex-docx pane FILE` in the Rex block `block:test`, with the preview window stood in for by
- *  test/support/window.ts, which answers each save dialog with `savesTo`, or cancels it when that is
- *  null. Resolves once the pane has recorded itself in the registry under `env.XDG_STATE_HOME`. */
 export async function startPane({
   file,
   cwd,
@@ -136,7 +124,6 @@ function isExecError(error: unknown): error is { code: number; stdout: string; s
   return typeof error === "object" && error !== null && "code" in error && typeof error.code === "number";
 }
 
-/** Every string in the tree, in document order. */
 export function treeText(node: DocumentNode | Node | string): string {
   if (typeof node === "string") return node;
   return node.children.map((child) => treeText(child)).join("");
@@ -147,7 +134,6 @@ export function countKind(node: DocumentNode | Node | string, kind: string): num
   return (node.type === kind ? 1 : 0) + node.children.reduce((sum, child) => sum + countKind(child, kind), 0);
 }
 
-/** The workspaces rex-docx keeps under the state directory `state` (its `XDG_STATE_HOME`), as real paths. */
 export function workspaces(state: string): string[] {
   const documents = join(state, "rex-docx", "documents");
   if (!existsSync(documents)) return [];

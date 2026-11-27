@@ -9,7 +9,6 @@ import { tempDirectory } from "./support/files.ts";
 const SESSION = "session:test";
 const AGENT = "block:agent";
 
-/** One `rex events --json` line: a block event, as Rex sends it for a session. */
 function blockEvent(block: string, name: string, payload: object): string {
   return JSON.stringify({
     type: "session_event",
@@ -21,8 +20,6 @@ function changed(block: string, id: string, record: object): string {
   return blockEvent(block, "program_status_changed", { id, record: id === "" ? record : { id, ...record }, reason: "report" });
 }
 
-/** A `rex` whose `block call … program_status` answers `now`, and whose `events` prints `lines` once
- *  the answer is in, then stays open, or exits 1 when `eventsEnd` is "exits". */
 function fakeRex({ now, lines, eventsEnd = "stays" }: { now: object; lines: string[]; eventsEnd?: "stays" | "exits" }): string {
   const directory = tempDirectory();
   writeFileSync(join(directory, "now.json"), JSON.stringify(now));
@@ -48,7 +45,6 @@ afterEach(() => {
   for (const stop of stops.splice(0)) stop();
 });
 
-/** Watches the agent through `rex` and returns every status it reported, in order. */
 function watch(rex: string): (AgentStatus | null)[] {
   const seen: (AgentStatus | null)[] = [];
   stops.push(watchAgentStatus({ rex, session: SESSION, block: AGENT }, (status) => seen.push(status)));

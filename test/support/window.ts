@@ -1,8 +1,3 @@
-/** Stands in for the preview window (webkit/preview.swift), speaking its stdin and stdout protocol.
- *  Every expression evaluates to true, so the pane takes the page as drawn. Each save dialog it is asked
- *  to show is appended to $FAKE_WINDOW_LOG as a JSON line, and answered with $FAKE_WINDOW_SAVES_TO as
- *  the file chosen, or as cancelled when that is empty. */
-
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 

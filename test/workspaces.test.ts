@@ -14,7 +14,6 @@ afterEach(async () => {
   await Promise.all(opened.splice(0).map((pane) => pane.stop()));
 });
 
-/** A copy of resume.docx in a fresh folder, and a state directory of its own for rex-docx. */
 function resumeCopy(): { folder: string; docx: string; env: { XDG_STATE_HOME: string } } {
   const folder = realpathSync(tempCopy("resume.docx"));
   return { folder, docx: join(folder, "resume.docx"), env: { XDG_STATE_HOME: tempDirectory() } };

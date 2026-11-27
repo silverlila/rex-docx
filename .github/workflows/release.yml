@@ -1,5 +1,3 @@
-# Publishes a GitHub release for a pushed tag v<version>: the archives for both Mac chips,
-# SHA256SUMS, install.sh and rex-docx.rb, as `bun run release` makes them in dist/release/.
 name: release
 
 on:

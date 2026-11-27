@@ -1,6 +1,5 @@
-/** Watches a module and everything under its `assets/` and calls back once the files settle: editors save in several
- *  writes, and some replace the file rather than write into it, so the module's directory is watched,
- *  not the file. Other files in that directory (the rendered .docx among them) are ignored. */
+/** Editors save in several writes, and some replace the file rather than write into it, so the
+ *  module's directory is watched, not the file. */
 
 import { existsSync, watch, type FSWatcher } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -24,7 +23,6 @@ export function watchModule(file: string, onChange: () => void): void {
   watchAssets();
 }
 
-/** Watches one file the same way, through its directory, ignoring the directory's other files. */
 export function watchFile(file: string, onChange: () => void): void {
   const name = basename(file);
   const changed = settling(onChange);
@@ -33,7 +31,6 @@ export function watchFile(file: string, onChange: () => void): void {
   });
 }
 
-/** Calls `onChange` once the calls to the function it returns have stopped for `SETTLE_MS`. */
 function settling(onChange: () => void): () => void {
   let timer: NodeJS.Timeout | undefined;
   return () => {

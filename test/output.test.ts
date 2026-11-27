@@ -60,7 +60,6 @@ describe("where a document is written", () => {
 });
 
 describe("rex-docx save", () => {
-  /** A state directory whose registry holds one live pane, in block:shown, whose document is rendered. */
   async function shownDocument(): Promise<{ directory: string; env: NodeJS.ProcessEnv }> {
     const directory = tempDirectory();
     letterIn(directory);

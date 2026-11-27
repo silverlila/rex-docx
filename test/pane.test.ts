@@ -50,13 +50,11 @@ export default (
 });
 
 describe("rex-docx pane, outside a Rex pane", () => {
-  /** An environment whose state lives in a temp directory, with `REX_BLOCK` and `REX_SESSION` unset. */
   function outsideRex(): NodeJS.ProcessEnv {
     const home = tempDirectory();
     return { HOME: home, XDG_STATE_HOME: home, REX_BLOCK: undefined, REX_SESSION: undefined };
   }
 
-  /** A PATH whose `rex` refuses every command, as if Rex were not running. */
   function failingRex(): string {
     const bin = tempDirectory();
     writeFileSync(join(bin, "rex"), "#!/bin/sh\necho 'Rex is not running' >&2\nexit 1\n");

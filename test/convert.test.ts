@@ -7,7 +7,6 @@ import { readDocument, rexDocx, tempCopy, tempDirectory, workspaces } from "./su
 const ONE_PIXEL_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
 
-/** The bytes of every image in the document, in order. */
 function images(node: DocumentNode | Node | string): Uint8Array[] {
   if (typeof node === "string") return [];
   const own = node.type === "ImageRun" ? [node.props.data] : [];
@@ -31,7 +30,6 @@ describe("rex-docx convert", () => {
   });
 
   it("keeps the images of two documents in one directory apart", async () => {
-    // A second document, flyer.docx: the newsletter with another picture in place of its image.
     const directory = tempCopy("newsletter.docx");
     const newsletter = (await rexDocx(["convert", "newsletter.docx"], directory)).stdout.trimEnd();
     const image = /new URL\("\.\/([^"]+)"/.exec(readFileSync(newsletter, "utf8"))?.[1];

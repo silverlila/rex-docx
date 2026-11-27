@@ -1,9 +1,10 @@
-/** Loads a react-docx module (.tsx, .jsx or .ts) and renders it to a canonical document tree.
+/**
+ * Loads a react-docx module and renders it to a document tree, each load in a Worker of its own.
  *
- *  Each load runs in a Worker of its own (load-worker.ts) that ends with it: Bun keeps every module it
- *  has loaded, with all it imports, until its Worker ends, so a new Worker is what sees the files'
- *  current contents. Bun gives each file its own `import.meta.url`, so `new URL("./assets/…",
- *  import.meta.url)` finds the files beside it, and it names the source's own lines in errors. */
+ * Bun keeps every module it has loaded, with all it imports, until its Worker ends, so only a new Worker
+ * sees the files' current contents. Bun gives each file its own `import.meta.url`, so `assets/` URLs
+ * relative to it work, and errors name the source's own lines.
+ */
 
 import { resolve } from "node:path";
 import type { DocumentNode } from "@react-docx/core";
@@ -11,8 +12,6 @@ import type { Reply } from "./load-worker.ts";
 
 const WORKER = new URL("./load-worker.ts", import.meta.url);
 
-/** A module that failed to compile, evaluate or render. `line` and `column` are 1-based positions in
- *  `file`, or null when neither Bun nor the stack trace named one. */
 export class DocumentError extends Error {
   readonly file: string;
   readonly line: number | null;
@@ -27,14 +26,11 @@ export class DocumentError extends Error {
   }
 }
 
-/** `file:line:column: message`, the shape compilers print. */
 export function formatDocumentError(error: Pick<DocumentError, "file" | "line" | "column" | "message">): string {
   const at = error.line === null ? error.file : `${error.file}:${error.line}:${error.column ?? 1}`;
   return `${at}: ${error.message}`;
 }
 
-/** How long a render may take before its Worker is ended, so a module that loops forever or awaits a
- *  promise that never settles cannot hang a pane or `rex-docx render`. */
 const RENDER_LIMIT_SECONDS = 10;
 
 export async function loadTree(file: string): Promise<DocumentNode> {

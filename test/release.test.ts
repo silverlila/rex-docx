@@ -7,8 +7,6 @@ import { tempDirectory } from "./support/files.ts";
 const VERSION = "0.1.0";
 const REPOSITORY = "OWNER/rex-docx";
 
-/** A stand-in for a chip's rex-docx: prints the version, and records every other command it is
- *  given, with its chip, in $HOME/commands. */
 function standInProgram(arch: string): string {
   return `#!/bin/sh
 if [ "$1" = --version ]; then echo ${VERSION}; exit 0; fi
@@ -16,7 +14,6 @@ echo "${arch} $*" >> "$HOME/commands"
 `;
 }
 
-/** A release as `bun run release` lays it out, holding stand-ins for the two builds of rex-docx. */
 function standInRelease(): string {
   const release = tempDirectory();
   const archives = ["arm64", "x64"].map((arch) => {
@@ -32,8 +29,6 @@ function standInRelease(): string {
   return release;
 }
 
-/** Serves `release`, as version VERSION, as GitHub serves a repository's release assets: under
- *  /releases/latest/download/ and /releases/download/v<version>/. Records each path asked for. */
 function serveRelease(release: string) {
   const requested: string[] = [];
   const server = Bun.serve({
@@ -51,7 +46,6 @@ function serveRelease(release: string) {
 
 type Installed = { readonly code: number; readonly stdout: string; readonly stderr: string };
 
-/** Pipes the release's install.sh to `sh`, as `curl … | sh` does, with HOME at `home`. */
 async function runInstaller({ release, releases, home, env = {} }: {
   readonly release: string;
   readonly releases: string;

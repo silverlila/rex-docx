@@ -13,7 +13,6 @@ afterEach(async () => {
   await Promise.all(opened.splice(0).map((pane) => pane.stop()));
 });
 
-/** A copy of resume.docx in a fresh folder, and a state directory of its own for rex-docx. */
 function resumeCopy(): { folder: string; docx: string; env: { XDG_STATE_HOME: string } } {
   const folder = realpathSync(tempCopy("resume.docx"));
   return { folder, docx: join(folder, "resume.docx"), env: { XDG_STATE_HOME: tempDirectory() } };
@@ -29,7 +28,6 @@ function save(args: readonly string[], env: { XDG_STATE_HOME: string }) {
   return rexDocx(["save", ...args, "-b", "block:test"], tempDirectory(), env);
 }
 
-/** The only workspace's module, as the pane registry records it. */
 function workspaceModule(env: { XDG_STATE_HOME: string }, name: string): string {
   const [workspace] = workspaces(env.XDG_STATE_HOME);
   if (workspace === undefined) throw new Error("no workspace");
@@ -42,7 +40,6 @@ function editFile(path: string, from: string, to: string): void {
   writeFileSync(path, source.replace(from, to));
 }
 
-/** Polls the pane's page state until `accept` takes it. */
 async function stateWhen(pane: OpenPane, accept: (state: PreviewState) => boolean): Promise<PreviewState> {
   for (const deadline = Date.now() + 10_000; ; await sleep(50)) {
     const state = decodeState(await (await fetch(new URL("state", pane.pane.url))).text());

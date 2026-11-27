@@ -1,13 +1,14 @@
-/** Reading an open document pane: which pane is meant, the text of its pages, what is selected in it,
- *  and the selection written as a message for a coding agent. The page is reached through the pane's
- *  eval port (evaluate.ts); DocxPreview marks each page with `data-docx-page` and each element with its tree path
- *  in `data-docx-path`. */
+/**
+ * Reading a document pane: its pages, its selection, and the message Shift+Cmd+E pastes.
+ *
+ * A C1 control such as U+009B (CSI) can end a terminal paste as ESC [ does, so document text is
+ * stripped of control characters before it is pasted into an agent's prompt.
+ */
 
 import { basename } from "node:path";
 import { evaluateInPage } from "./evaluate.ts";
 import { livePanes, type Pane } from "./registry.ts";
 
-/** The pane `block` names, or else the only document pane in `session` (in any session when none is given). */
 export function findPane({ panes, block, session }: { readonly panes: string; readonly block: string | undefined; readonly session: string | undefined }): Pane {
   const open = livePanes(panes);
   if (block !== undefined) {
@@ -25,15 +26,10 @@ export function findPane({ panes, block, session }: { readonly panes: string; re
   return only;
 }
 
-/** A page: the number it shows, which a section may print in Roman numerals or letters, or restart;
- *  and its text. */
 export type PageText = { readonly label: string; readonly text: string };
 
-/** What the page shows: the error bar's text, when an edit failed to render, and each page's text. */
 export type PageView = { readonly error: string | null; readonly pages: readonly PageText[] };
 
-/** The text selected in the pane and the tree path of the element it starts in, which is null when it
- *  starts outside the document, such as in the error bar. */
 export type SelectedText = { readonly text: string; readonly path: string | null };
 
 const PAGE_VIEW = `({
@@ -44,7 +40,6 @@ const PAGE_VIEW = `({
   })),
 })`;
 
-/** Defined by the preview page (src/page/selection.ts). */
 const SELECTION = "rexDocxSelection()";
 
 export async function readPages(pane: Pane): Promise<PageView> {
@@ -55,7 +50,6 @@ export async function readPages(pane: Pane): Promise<PageView> {
   return { error: view.error, pages: view.pages };
 }
 
-/** The selection, or null when nothing is selected. */
 export async function readSelection(pane: Pane): Promise<SelectedText | null> {
   const selection = await evaluateInPage({ port: pane.evalPort, expression: SELECTION });
   if (selection === null) return null;
@@ -65,7 +59,6 @@ export async function readSelection(pane: Pane): Promise<SelectedText | null> {
   return selection.text === "" ? null : { text: selection.text, path: selection.path };
 }
 
-/** The document's file name and module, then its text page by page, counting the pages from 1. */
 export function formatPages({ pane, view }: { readonly pane: Pane; readonly view: PageView }): string {
   const sections = [`# ${basename(pane.file)}\n${pane.tsx}`];
   if (view.error !== null) sections.push(`Error: ${view.error.trimEnd()}`);
@@ -77,14 +70,10 @@ export function formatPages({ pane, view }: { readonly pane: Pane; readonly view
   return sections.join("\n\n");
 }
 
-/** The path the selection starts in ("-" when outside the document), then the selected text. */
 export function formatSelection(selection: SelectedText): string {
   return `${selection.path ?? "-"}\n${selection.text}`;
 }
 
-/** What `docx_send` pastes into the agent's prompt: `From "report.docx" <…/report.tsx> at 0.2.1:` and the
- *  selection quoted with `> `, or the header alone when nothing is selected. Document text is untrusted:
- *  without control characters it cannot end the paste early and press Return in the agent's prompt. */
 export function agentMessage({ pane, selection }: { readonly pane: Pane; readonly selection: SelectedText | null }): string {
   const header = `From "${withoutControls(basename(pane.file))}" <${withoutControls(pane.tsx)}>`;
   if (selection === null) return `${header} `;
@@ -92,13 +81,11 @@ export function agentMessage({ pane, selection }: { readonly pane: Pane; readonl
   return `${header}${at}:\n${quote(selection.text)}\n`;
 }
 
-/** Every line prefixed with `> `; tabs and line breaks are kept and other control characters dropped. */
 function quote(text: string): string {
   const lines = text.replace(CONTROLS_BUT_TAB_AND_NEWLINE, "").replace(/\n+$/, "").split("\n");
   return lines.map((line) => `> ${line}`).join("\n");
 }
 
-/** C0 and C1 controls and DEL; a C1 control such as U+009B (CSI) can end a paste as ESC [ does. */
 const CONTROLS = /[\u0000-\u001f\u007f-\u009f]/g;
 const CONTROLS_BUT_TAB_AND_NEWLINE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
 

@@ -1,15 +1,9 @@
 #!/bin/sh
-# Installs rex-docx from a GitHub release, as
-#   curl -fsSL https://github.com/OWNER/REPO/releases/latest/download/install.sh | sh
-# It downloads the archive for this Mac's chip and SHA256SUMS, checks the archive against its
-# checksum, runs the new rex-docx once, puts it in ~/.local/bin, and sets up its Rex plugin and
-# agent skill. `bun run release` writes the repository into it.
+# Installs rex-docx from a GitHub release: curl -fsSL …/releases/latest/download/install.sh | sh
 #
-#   REX_DOCX_INSTALL_DIR   where to install rex-docx (default ~/.local/bin)
-#   REX_DOCX_VERSION       the release to install, such as 0.1.0 (default the latest)
-#   REX_DOCX_RELEASES_URL  where releases are downloaded from (default the repository's releases)
-#
-# Everything runs in main, called on the last line, so a download cut off partway runs nothing.
+# Everything runs in main, called on the last line, so a download cut off partway runs nothing. The
+# chip comes from `sysctl hw.optional.arm64`, because under Rosetta `uname -m` says x86_64 on an Apple
+# Silicon Mac.
 set -eu
 
 fail() {
@@ -17,14 +11,11 @@ fail() {
   exit 1
 }
 
-# This Mac's chip, as release archives name it. An Apple Silicon Mac gets arm64 even when this
-# shell runs under Rosetta, where `uname -m` says x86_64.
 chip() {
   [ "$(uname -s)" = Darwin ] || fail "rex-docx runs on macOS only"
   if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then echo arm64; else echo x64; fi
 }
 
-# Downloads URL to FILE.
 fetch() {
   curl -fsSL "$1" -o "$2" || fail "could not download $1"
 }

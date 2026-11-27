@@ -1,13 +1,9 @@
-/** `rex-docx serve`: a live preview of one react-docx module, on 127.0.0.1.
+/**
+ * The preview server a document pane runs.
  *
- *  GET /         the page (src/page/main.tsx, bundled when rex-docx is built)
- *  GET /state    the PreviewState as JSON
- *  GET /events   Server-Sent Events; each message is the state's version, sent on connect and after
- *                every render
- *
- *  Each change to the module re-renders it, writes the output .docx when it rendered, and tells the
- *  page. A failed render keeps the last good tree and goes to stderr as well as to the page. A module
- *  in a workspace also tells the page when its workspace records a save, which `rex-docx save` writes. */
+ * `JSON.stringify` calls a Buffer's `toJSON` before the replacer runs, so `encodeState`'s replacer reads
+ * the original value from its holder, `this[key]`.
+ */
 
 import { statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -25,31 +21,20 @@ const PAGE_SCRIPT: string = pageScript();
 const HOST = "127.0.0.1";
 
 export type ServeOptions = {
-  /** The module to render. */
   readonly tsx: string;
-  /** Where each good render is written. */
   readonly out: string;
-  /** Where the workspaces live (workspace.ts), the module's among them when it has one. */
   readonly documents: string;
-  /** The page's title. */
   readonly title: string;
-  /** 0 picks a free port. */
   readonly port: number;
 };
 
 type Outcome = { readonly kind: "rendered"; readonly tree: DocumentNode } | { readonly kind: "failed"; readonly error: PreviewError };
 
-/** Renders once, starts serving and watching, and returns the page's URL. The server runs until the
- *  process ends. Watching starts before the first render, so an edit saved while it runs is rendered
- *  after it. */
 export async function servePreview({ tsx, out, documents, title, port }: ServeOptions): Promise<string> {
   const subscribers = new Set<ServerResponse>();
   let workspace = workspaceOf({ documents, tsx });
   const files = previewFiles({ tsx, out, origin: workspace?.origin ?? null });
-  /** When the module was last edited: before this server started, when its file last changed; after,
-   *  when an edit last rendered. Rendering on start is no edit, so reopening a saved document keeps it saved. */
   let editedAt = statSync(tsx).mtimeMs;
-  /** Set by the first render; every reader runs after it, since later changes and the server wait on it. */
   let state: PreviewState;
   const publish = (): void => {
     for (const subscriber of subscribers) subscriber.write(versionEvent(state));
@@ -100,7 +85,6 @@ export async function servePreview({ tsx, out, documents, title, port }: ServeOp
   return listen(server, port);
 }
 
-/** Never rejects: whatever stops the render is the outcome, and is printed to stderr. */
 async function render(tsx: string, out: string): Promise<Outcome> {
   try {
     const tree = await loadTree(tsx);
@@ -128,7 +112,6 @@ function nextState(previous: PreviewState | null, outcome: Outcome, about: Pick<
   return { version, ...about, savedAt, tree: previous.tree, error: outcome.error };
 }
 
-/** Whether the document in `workspace` is saved, and whether it was edited at `editedAt` since. */
 function saveState(workspace: Workspace | null, editedAt: number): SaveState | null {
   if (workspace === null) return null;
   if (workspace.saved === null) return { kind: "unsaved" };
@@ -153,7 +136,6 @@ function previewFiles({ tsx, out, origin }: { readonly tsx: string; readonly out
   }
 }
 
-/** The path with the home directory written as `~`. */
 function underHome(path: string): string {
   const home = homedir();
   return path === home || path.startsWith(home + sep) ? `~${path.slice(home.length)}` : path;

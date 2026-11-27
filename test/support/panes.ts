@@ -2,7 +2,6 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import type { Pane } from "../../src/registry.ts";
 
-/** The pid of a process that has run and exited. */
 export async function exitedPid(): Promise<number> {
   const child = spawn(process.execPath, ["-e", ""]);
   await once(child, "exit");
@@ -10,7 +9,6 @@ export async function exitedPid(): Promise<number> {
   return child.pid;
 }
 
-/** A pane entry for `tsx`, run by this test process inside a Rex pane, unless `overrides` say otherwise. */
 export function paneEntry(tsx: string, overrides: Partial<Pane> = {}): Pane {
   return {
     file: tsx,

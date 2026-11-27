@@ -14,11 +14,8 @@ mock.module("../src/rex.ts", () => ({ focusPane, openPane }));
 
 const anchor = { session: "session:test", block: "block:agent" };
 
-/** What the new pane does once it is split: registers itself, or records why it could not start. */
 type Startup = { readonly kind: "starts" } | { readonly kind: "fails"; readonly message: string };
 
-/** Makes `openPane` behave like Rex splitting a `rex-docx pane`: each call returns a new block, whose
- *  pane reports in to `panes` a little later, showing the module the file is shown as. */
 function panesStartIn(panes: string, startup: Startup = { kind: "starts" }): void {
   let opened = 0;
   openPane.mockImplementation(async ({ path }) => {
@@ -32,10 +29,8 @@ function panesStartIn(panes: string, startup: Startup = { kind: "starts" }): voi
   });
 }
 
-/** Where the tests' workspaces live. */
 const documents = tempDirectory();
 
-/** A folder holding report.docx, converted into its workspace: the `.docx` and the workspace's `.tsx`. */
 function convertedDocument(): { readonly docx: string; readonly tsx: string } {
   const docx = join(realpathSync(tempCopy("resume.docx")), "report.docx");
   renameSync(join(dirname(docx), "resume.docx"), docx);
@@ -160,7 +155,6 @@ describe("rex-docx open", () => {
 });
 
 describe("rex-docx open, from the command line", () => {
-  /** A PATH whose `rex` refuses every command, as if Rex were not running. */
   function withoutRex(): NodeJS.ProcessEnv {
     const bin = tempDirectory();
     writeFileSync(join(bin, "rex"), "#!/bin/sh\necho 'Rex is not running' >&2\nexit 1\n");
@@ -168,8 +162,6 @@ describe("rex-docx open, from the command line", () => {
     return { PATH: `${bin}:${process.env.PATH ?? ""}`, XDG_STATE_HOME: tempDirectory() };
   }
 
-  /** A PATH whose `rex split` starts a stand-in pane, a `sleep` recorded in the registry under
-   *  `$XDG_STATE_HOME` as showing `block:new`, as a `rex-docx pane` records itself once it has drawn. */
   function withStandInPanes(): NodeJS.ProcessEnv {
     const bin = tempDirectory();
     writeFileSync(

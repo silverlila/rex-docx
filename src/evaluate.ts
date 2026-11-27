@@ -1,9 +1,5 @@
-/** Evaluating JavaScript in a pane's page. The pane listens on `evalPort` and passes each expression to
- *  its preview window (webkit/preview.swift), which runs it in the page. */
-
 const TIMEOUT_MS = 10_000;
 
-/** The expression's value, passed through JSON. Throws what the page threw, with the page's message. */
 export async function evaluateInPage({ port, expression }: { readonly port: number; readonly expression: string }): Promise<unknown> {
   let answer: unknown;
   try {

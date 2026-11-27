@@ -1,3 +1,5 @@
+/** JavaScriptCore reports an error made with `new Error(…)` at the column of the constructor's name. */
+
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -20,7 +22,6 @@ export default (
 `;
 }
 
-/** The DocumentError `loading` fails with, as plain fields. */
 async function failure(loading: Promise<unknown>): Promise<Pick<DocumentError, "file" | "line" | "column" | "message">> {
   const error = await loading.then(
     () => expect.unreachable("the load succeeded"),

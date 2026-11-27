@@ -7,7 +7,6 @@ import { rexDocx, tempDirectory } from "./support/files.ts";
 
 const SKILL_SOURCE = fileURLToPath(new URL("../skills/rex-docx/SKILL.md", import.meta.url));
 
-/** A temp home directory holding the given agents' folders. */
 function homeWith(...folders: string[]): string {
   const home = tempDirectory();
   for (const folder of folders) mkdirSync(join(home, folder));

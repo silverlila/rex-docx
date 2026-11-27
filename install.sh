@@ -1,8 +1,4 @@
 #!/bin/sh
-# Installs rex-docx for this user from this repo: compiles the command with
-# Bun, links it into ~/.local/bin, and sets up its Rex plugin with
-# `rex-docx rex install`. Running it again rebuilds the command and changes
-# nothing else that is already done.
 set -eu
 
 repo=$(cd "$(dirname "$0")" && pwd -P)
