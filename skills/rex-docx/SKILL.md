@@ -13,7 +13,9 @@ render that succeeds writes the `.docx` again.
 of its own, `~/.rex-docx/documents/<stem>-<id>/` (under `$REX_DOCX_HOME` when that is set),
 holding `<stem>.tsx`, its images under `assets/`, and the rendered `<stem>.docx`. Nothing is
 written into the person's folder until the document is saved. `open` and `new` print the `.tsx` to edit;
-use that path, and don't look for a `.tsx` beside the `.docx`.
+use that path, and don't look for a `.tsx` beside the `.docx`. rex-docx wrote that file, not you, so
+read it before your first edit or rewrite: editing tools that change only files they have read
+(Claude Code's Write and Edit) refuse otherwise.
 
 ## Start or open a document
 
