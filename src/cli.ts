@@ -12,6 +12,7 @@ import { documentModule, openDocument } from "./open.ts";
 import { outputPath, writeDocument } from "./output.ts";
 import { rexPaneOf, showInPane } from "./pane.ts";
 import { installPlugin, rexConfigPath, uninstallPlugin } from "./plugin.ts";
+import { listDocuments } from "./documents.ts";
 import { agentMessage, findPane, formatPages, formatSelection, readPages, readSelection } from "./read.ts";
 import { livePanes, panesDirectory, recordPaneFailure, type Pane } from "./registry.ts";
 import { saveDocument, saveThroughPane } from "./save.ts";
@@ -42,6 +43,13 @@ const USAGE = `usage:
                                          --all, list every workspace instead, last edited first: its .tsx,
                                          the .docx it came from or new:TEMPLATE, where it was last saved
                                          or -, and when it was last edited
+  rex-docx documents [DIR]               list the documents to offer for opening, one per line: the
+                                         workspaces' first, last edited first, by the .docx each came from
+                                         or else its .tsx; then the .docx and react-docx .tsx files in DIR
+                                         (default the current directory) and two folders down, last
+                                         modified first, skipping hidden folders, node_modules, the home
+                                         folders macOS guards (Desktop, Documents, …) unless DIR is one, and
+                                         /Volumes; a file a workspace was saved to is listed by that workspace
   rex-docx forget DOC                    remove the workspace of DOC, named by its original .docx, its .tsx
                                          or its directory, unsaved edits and all; print its directory.
                                          Refuses while a pane shows it
@@ -91,6 +99,7 @@ const COMMAND_OPTIONS = {
   serve: ["out", "port"],
   open: ["block", "focus"],
   ls: ["all"],
+  documents: [],
   forget: [],
   pane: [],
   text: ["block"],
@@ -372,6 +381,10 @@ async function run(args: readonly string[]): Promise<void> {
     case "ls":
       noArguments(files);
       return values.all === true ? lsAll() : ls();
+    case "documents":
+      atMost(1, files);
+      for (const path of listDocuments({ documents: documentsDirectory(), folder: files[0] ?? process.cwd() })) console.log(path);
+      return;
     case "forget":
       return forget(oneFile(files, "DOC"));
     case "text":

@@ -1,6 +1,7 @@
--- Word documents in a Rex pane. Shift+Cmd+D asks for a .docx (or the react-docx
--- .tsx made from one) and opens a live preview of it in a pane beside the
--- focused pane. The pane runs `rex-docx pane FILE`: a preview server, and a
+-- Word documents in a Rex pane. Shift+Cmd+D offers recent documents and those
+-- in the focused pane's folder (or takes a typed path to a .docx, or the
+-- react-docx .tsx made from one) and opens a live preview of the chosen one in a
+-- pane beside the focused pane. The pane runs `rex-docx pane FILE`: a preview server, and a
 -- WebKit window that macOS keeps over the pane, drawing the page. The action
 -- runs `rex-docx open`, which focuses a pane already showing the document
 -- instead.
@@ -84,6 +85,45 @@ local function open_document(path, block_id, focus)
   return { block_id = trim(block), path = path, tsx = tsx, warning = warnings(stderr) }
 end
 
+-- The id of the pick item that asks for a path instead; no path starts with ":".
+local TYPE_PATH = ":type a path"
+
+local function tilde(path)
+  local home = os.getenv("HOME")
+  if home and path:sub(1, #home + 1) == home .. "/" then return "~" .. path:sub(#home + 1) end
+  return path
+end
+
+local function folder_of(path)
+  local dir = path:match("^(.*)/")
+  if dir == nil or dir == "" then return "/" end
+  return dir
+end
+
+local function ask_for_path()
+  return rex.ui.input{ title = "Open document", placeholder = "report.docx or report.tsx" }
+end
+
+-- Asks which document to open, from what `rex-docx documents` finds for the
+-- pane's folder (recent workspaces, then .docx and react-docx .tsx files in and
+-- under it), with typing a path as the last choice. When that search fails or
+-- finds nothing, it asks for a path straight away, so a document can always be
+-- opened. Returns nil when cancelled.
+local function choose_document(block_id)
+  local dir = (block_id and pane_dir(block_id)) or os.getenv("HOME")
+  local ok, found = pcall(run_rex_docx, { rex_docx, "documents", dir }, 15)
+  if not ok then return ask_for_path() end
+  local items = {}
+  for path in found:gmatch("[^\n]+") do
+    table.insert(items, { id = path, title = path:match("([^/]+)$"), subtitle = tilde(folder_of(path)), icon = "doc" })
+  end
+  if #items == 0 then return ask_for_path() end
+  table.insert(items, { id = TYPE_PATH, title = "Type a path…", subtitle = "a .docx or .tsx anywhere", icon = "doc" })
+  local picked = rex.ui.pick{ title = "Open document", items = items }
+  if picked ~= TYPE_PATH then return picked end
+  return ask_for_path()
+end
+
 rex.action{
   name        = "docx_open",
   title       = "Docx: Open Document…",
@@ -92,7 +132,7 @@ rex.action{
   keywords    = "word docx react-docx document preview",
   args        = { path = "string?", focus = "boolean?" },
   run         = function(ctx, args)
-    local input = args.path or rex.ui.input{ title = "Open document", placeholder = "report.docx or report.tsx" }
+    local input = args.path or choose_document(ctx.block_id)
     if input == nil or input:match("^%s*$") then return end
     local opened = open_document(absolute(trim(input), ctx.block_id), ctx.block_id, args.focus)
     -- Rex has no notice an action can show, so the person who typed the path
