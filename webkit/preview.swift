@@ -942,16 +942,42 @@ final class Preview: NSObject, WKNavigationDelegate {
         return swallowed
     }
 
+    /// The agent pane this document was opened beside, which Shift+Cmd+E sends the selection to.
+    static let agent = ProcessInfo.processInfo.environment["REX_DOCX_BESIDE"].flatMap { $0.isEmpty ? nil : $0 }
+
+    /// Runs a binding's action as Rex would for its key. An action from the config file, such as
+    /// docx_send, runs on the server through `client.action`, and the app performs what it queues;
+    /// the app's own actions, such as pane.zoom, only the app can perform, so they go to it directly.
     func perform(_ binding: Binding) {
-        guard let client = appClient else { return }
         forwardedAt = Date()
-        var input: [String: Any] = ["client_id": client, "action": binding.action, "session_id": session,
-                                    "block_id": block, "origin": "key"]
-        if let args = binding.args, !(args is NSNull) { input["args"] = args }
+        var input: [String: Any] = ["action": binding.action, "session_id": session, "block_id": block, "origin": "key"]
+        if let args = binding.args, !(args is NSNull) {
+            input["args"] = args
+        } else if binding.action == "docx_send", let agent = Preview.agent {
+            // Without a target it asks which pane in a picker, which this window's client cannot show.
+            input["args"] = ["target": agent]
+        }
         // Actions that open Rex UI need Rex in front to take the typing.
         let staysHere = binding.action.hasPrefix("pane.resize") || binding.action == "pane.zoom"
         if !staysHere { activateRex() }
-        Rex.background { _ = Rex.call("client.perform", input) }
+        let client = appClient
+        let session = session, block = block
+        Rex.background {
+            guard let client else { _ = Rex.call("client.action", input); return }
+            func inApp(_ action: String, _ args: Any?) {
+                var request: [String: Any] = ["client_id": client, "action": action, "session_id": session,
+                                              "block_id": block, "origin": "key"]
+                if let args, !(args is NSNull) { request["args"] = args }
+                _ = Rex.call("client.perform", request)
+            }
+            if let answer = Rex.call("client.action", input) {
+                for queued in answer["client_actions"] as? [[String: Any]] ?? [] {
+                    if let action = queued["action"] as? String { inApp(action, queued["args"]) }
+                }
+            } else {
+                inApp(binding.action, input["args"])
+            }
+        }
     }
 }
 
