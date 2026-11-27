@@ -1,6 +1,6 @@
 {
   "name": "rex-docx",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Word documents in a Rex pane, written as react-docx JSX and edited by the agent",
   "license": "MIT",
