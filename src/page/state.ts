@@ -23,10 +23,23 @@ export type PreviewFiles =
   | { readonly kind: "converted"; readonly from: string }
   | { readonly kind: "new"; readonly template: string };
 
-/** `version` counts renders. A failed render keeps the last good tree, so `tree` is null only while
- *  no render has succeeded, and then there is an error. `savedAt` is when the output was last written,
- *  in milliseconds since the epoch, or null before the first good render. */
-export type PreviewState = { readonly version: number; readonly files: PreviewFiles; readonly savedAt: number | null } & (
+/** Whether the user has saved a document in a workspace: not yet, or to `to` (with the home directory
+ *  written as `~`) at `at`, in milliseconds since the epoch, and whether an edit has rendered since. */
+export type SaveState =
+  | { readonly kind: "unsaved" }
+  | { readonly kind: "saved"; readonly to: string; readonly at: number }
+  | { readonly kind: "edited"; readonly to: string; readonly at: number };
+
+/** `version` counts changes: renders, and saves. A failed render keeps the last good tree, so `tree` is
+ *  null only while no render has succeeded, and then there is an error. `savedAt` is when the output was
+ *  last written, in milliseconds since the epoch, or null before the first good render. `save` is null
+ *  for a module outside a workspace, whose output is written where the user keeps it. */
+export type PreviewState = {
+  readonly version: number;
+  readonly files: PreviewFiles;
+  readonly savedAt: number | null;
+  readonly save: SaveState | null;
+} & (
   | { readonly tree: DocumentNode; readonly error: PreviewError | null }
   | { readonly tree: null; readonly error: PreviewError }
 );

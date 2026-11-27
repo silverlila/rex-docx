@@ -27,7 +27,8 @@ export function convertDocx({ documents, docx }: { readonly documents: string; r
 
   const { document, diagnostics } = read(docx);
   const module = printJsx(document, { componentName: componentName(basename(docx)) });
-  startWorkspace({ tsx, origin: { kind: "docx", path: realpathSync(docx) } });
+  const dropped = diagnostics.filter((diagnostic) => diagnostic.kind === "dropped").length;
+  startWorkspace({ tsx, origin: { kind: "docx", path: realpathSync(docx), dropped } });
   for (const asset of module.assets) {
     const path = join(dirname(tsx), asset.path);
     mkdirSync(dirname(path), { recursive: true });

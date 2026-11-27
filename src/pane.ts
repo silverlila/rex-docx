@@ -1,7 +1,11 @@
 /** `rex-docx pane`: the preview page in a WebKit window that macOS keeps over this Rex pane
  *  (webkit/preview.swift). This process keeps the preview server, passes the expressions `rex-docx text`
- *  and `selection` send to its eval port on to the window, and is recorded in the registry while the
- *  window runs. Whichever ends first ends the other. */
+ *  and `selection` send to its eval port on to the window, saves the document where the window's save
+ *  dialog answers when `rex-docx save` asks it to, and is recorded in the registry while the window
+ *  runs. Whichever ends first ends the other.
+ *
+ *  The eval port takes POST / with an expression as the body, answered `{ ok }` or `{ error }`, and
+ *  POST /save, answered `{ path }` with the path saved to, null when the user cancelled, or `{ error }`. */
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { Console } from "node:console";
@@ -13,6 +17,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { watchAgentStatus } from "./agent-status.ts";
 import { forgetPane, logPath, recordPane, type Pane } from "./registry.ts";
 import { BESIDE, currentSession, rexProgram } from "./rex.ts";
+import { saveDialog, saveDocument, type SaveDialog } from "./save.ts";
+import { workspaceOf } from "./workspace.ts";
 
 const STOPPING_SIGNALS = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
 const DRAW_TIMEOUT_MS = 20_000;
@@ -35,12 +41,31 @@ type RexPane = NonNullable<Pane["rex"]>;
 /** What the page answered: the expression's value, or the message of what it threw. */
 type Answer = { readonly ok?: unknown; readonly error?: string };
 
+/** What the pane answers a save with: the path saved to, null when the user cancelled, or why it failed. */
+type SaveAnswer = { readonly path: string | null } | { readonly error: string };
+
+/** A line the pane sends the window: an expression to evaluate in the page, or the save dialog to show. */
+type WindowRequest = { readonly expression: string } | { readonly save: SaveDialog };
+
+/** Names another program to run as the preview window, speaking its stdin and stdout protocol; the
+ *  tests use it to stand in for the window. */
+const WINDOW_PROGRAM = "REX_DOCX_PREVIEW_WINDOW";
+
 /** Runs the preview window on the page until it exits and resolves with its exit status. Once the page
  *  has drawn, the console writes to the pane's log, since the window covers this terminal. */
-export async function showInPane({ document, panes, rex }: { readonly document: PaneDocument; readonly panes: string; readonly rex: RexPane }): Promise<number> {
-  // Imported here, so only a pane needs dist/rex-docx-preview.bin built.
-  const { previewWindowProgram } = await import("./preview-window.ts");
-  const program = await previewWindowProgram();
+export async function showInPane({
+  document,
+  panes,
+  documents,
+  rex,
+}: {
+  readonly document: PaneDocument;
+  readonly panes: string;
+  /** Where the workspaces live (workspace.ts), the document's among them when it has one. */
+  readonly documents: string;
+  readonly rex: RexPane;
+}): Promise<number> {
+  const program = process.env[WINDOW_PROGRAM] || (await builtWindowProgram());
   const window = spawn(program, [document.url], {
     stdio: ["pipe", "pipe", "inherit"],
     env: { ...process.env, REX_SESSION: rex.session, REX_BLOCK: rex.block, REX_DOCX_REX: rexProgram() },
@@ -56,10 +81,12 @@ export async function showInPane({ document, panes, rex }: { readonly document: 
   });
   for (const signal of STOPPING_SIGNALS) process.on(signal, () => process.exit(128 + constants.signals[signal]));
 
-  const evaluate = evaluator(window);
+  const ask = windowChannel(window);
+  const evaluate = evaluator(ask);
   // Recorded once the page has drawn, so the `rex-docx open` waiting on this pane returns a usable one.
   await drawn(window, evaluate, DRAW_TIMEOUT_MS);
-  const evalPort = await serveEvaluation(evaluate);
+  const save = (): Promise<SaveAnswer> => saveThroughDialog({ document, documents, ask });
+  const evalPort = await serveRequests({ evaluate, save });
   const log = logPath(panes, process.pid);
   recordPane(panes, { ...document, evalPort, log, pid: process.pid, rex });
   logToStream(createWriteStream(log, { flags: "a" }));
@@ -84,39 +111,87 @@ function showAgentStatus(session: string, evaluate: (expression: string) => Prom
   process.on("exit", stop);
 }
 
-/** Sends each expression to the window as a JSON line, and matches the lines it answers with by id. */
-function evaluator(window: ChildProcess): (expression: string) => Promise<Answer> {
+/** The program built from webkit/preview.swift. Imported here, so only a pane needs
+ *  dist/rex-docx-preview.bin built. */
+async function builtWindowProgram(): Promise<string> {
+  const { previewWindowProgram } = await import("./preview-window.ts");
+  return previewWindowProgram();
+}
+
+/** Sends each request to the window as a JSON line with an id, and resolves with the line it answers
+ *  with under that id. */
+function windowChannel(window: ChildProcess): (request: WindowRequest) => Promise<Record<string, unknown>> {
   if (window.stdin === null || window.stdout === null) throw new Error("the preview window has no stdin or stdout");
   const stdin = window.stdin;
-  const waiting = new Map<number, (answer: Answer) => void>();
+  const waiting = new Map<number, (reply: Record<string, unknown>) => void>();
   let next = 0;
   createInterface({ input: window.stdout }).on("line", (line) => {
     const reply: unknown = JSON.parse(line);
     if (!isRecord(reply) || typeof reply.id !== "number") throw new Error(`unexpected line from the preview window: ${line}`);
     const answer = waiting.get(reply.id);
     waiting.delete(reply.id);
-    if (typeof reply.error === "string") answer?.({ error: reply.error });
-    else answer?.(typeof reply.json === "string" ? { ok: JSON.parse(reply.json) } : {});
+    answer?.(reply);
   });
-  return (expression) => {
+  return (request) => {
     const id = ++next;
     return new Promise((resolve) => {
       waiting.set(id, resolve);
-      stdin.write(`${JSON.stringify({ id, expression })}\n`);
+      stdin.write(`${JSON.stringify({ id, ...request })}\n`);
     });
   };
 }
 
-/** Answers each POST on a port of its own with what the page made of the expression in its body. */
-async function serveEvaluation(evaluate: (expression: string) => Promise<Answer>): Promise<number> {
+/** The window answers an expression `{ json }` with its value as JSON, `{}` for undefined, or `{ error }`. */
+function evaluator(ask: (request: WindowRequest) => Promise<Record<string, unknown>>): (expression: string) => Promise<Answer> {
+  return async (expression) => {
+    const reply = await ask({ expression });
+    if (typeof reply.error === "string") return { error: reply.error };
+    return typeof reply.json === "string" ? { ok: JSON.parse(reply.json) } : {};
+  };
+}
+
+/** Shows the save dialog over the page and saves the document where the user chose. The window answers
+ *  `{ path }` with the file chosen, `{}` when the user cancelled, or `{ error }`. */
+async function saveThroughDialog({
+  document,
+  documents,
+  ask,
+}: {
+  readonly document: PaneDocument;
+  readonly documents: string;
+  readonly ask: (request: WindowRequest) => Promise<Record<string, unknown>>;
+}): Promise<SaveAnswer> {
+  const { tsx, out } = document;
+  const workspace = workspaceOf({ documents, tsx });
+  const reply = await ask({ save: saveDialog({ tsx, out, workspace }) });
+  if (typeof reply.error === "string") return { error: reply.error };
+  if (typeof reply.path !== "string") return { path: null };
+  return { path: saveDocument({ tsx, out, to: reply.path, workspace }) };
+}
+
+/** Answers each POST on a port of its own: one to / with what the page made of the expression in its
+ *  body, one to /save with where the document was saved. */
+async function serveRequests({
+  evaluate,
+  save,
+}: {
+  readonly evaluate: (expression: string) => Promise<Answer>;
+  readonly save: () => Promise<SaveAnswer>;
+}): Promise<number> {
+  const routes: Record<string, (body: string) => Promise<Answer | SaveAnswer>> = {
+    "/": evaluate,
+    // A save that throws, such as a copy into a folder that is gone, is the answer, not the pane's end.
+    "/save": () => save().catch((error: unknown) => ({ error: errorMessage(error) })),
+  };
   const server = createServer(async (request, response) => {
-    if (request.method !== "POST") {
-      response.writeHead(405).end();
+    const route = routes[new URL(request.url ?? "/", "http://localhost").pathname];
+    if (route === undefined || request.method !== "POST") {
+      response.writeHead(route === undefined ? 404 : 405).end();
       return;
     }
-    let expression = "";
-    for await (const chunk of request) expression += chunk;
-    response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(await evaluate(expression)));
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(await route(body)));
   });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -154,6 +229,10 @@ async function drawn(window: ChildProcess, evaluate: (expression: string) => Pro
     if (Date.now() > deadline) throw new Error(`the preview window did not draw the page within ${timeoutMs / 1000}s`);
     await sleep(100);
   }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

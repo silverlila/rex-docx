@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, extname, join } from "node:path";
+import { basename, extname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { renderToBuffer } from "@react-docx/core";
 import { setupAgents, skillText } from "./agent.ts";
@@ -9,19 +9,21 @@ import { packageRepository, packageVersion } from "./embedded.ts" with { type: "
 import { evaluateInPage } from "./evaluate.ts";
 import { DocumentError, formatDocumentError, loadTree } from "./load.ts";
 import { documentModule, openDocument } from "./open.ts";
-import { outputPath, saveCopy, writeDocument } from "./output.ts";
+import { outputPath, writeDocument } from "./output.ts";
 import { rexPaneOf, showInPane } from "./pane.ts";
 import { installPlugin, rexConfigPath, uninstallPlugin } from "./plugin.ts";
 import { agentMessage, findPane, formatPages, formatSelection, readPages, readSelection } from "./read.ts";
 import { livePanes, panesDirectory, recordPaneFailure, type Pane } from "./registry.ts";
+import { saveDocument, saveThroughPane } from "./save.ts";
 import { servePreview } from "./serve.ts";
 import { newDocument, templateNames } from "./templates.ts";
 import { releasesUrl, thisChip, upgrade } from "./upgrade.ts";
-import { documentsDirectory, workspaceOf, type Origin } from "./workspace.ts";
+import { documentsDirectory, workspaceOf } from "./workspace.ts";
 
 const USAGE = `usage:
   rex-docx new TEMPLATE [NAME]           start a document named NAME (default TEMPLATE) from a template, in
-                                         a workspace of its own; print its .tsx.
+                                         a workspace of its own; print its .tsx. Its first save offers to
+                                         put it in the current directory.
                                          The templates: ${templateNames().join(", ")}
   rex-docx templates                     list the templates
   rex-docx convert FILE.docx             write FILE.tsx and its assets/ in FILE.docx's workspace, or resume
@@ -42,8 +44,12 @@ const USAGE = `usage:
   rex-docx text [-b BLOCK]               print the document's file name and module, then its text by page
   rex-docx selection [-b BLOCK]          print the tree path the selection starts in, then the selected text
   rex-docx quote [-b BLOCK]              print the selection as docx_send pastes it into an agent's prompt
-  rex-docx save [PATH] [-b BLOCK]        copy the pane's document to PATH, or into a directory (default
-                                         ~/Downloads) without replacing a file there; print where
+  rex-docx save [PATH] [--ask] [-b BLOCK]
+                                         save the pane's document: to PATH, or into the directory PATH
+                                         without replacing a file there, asking nothing; else to where it
+                                         was last saved; else, or with --ask, where the user chooses in the
+                                         save dialog over the pane. Print where, or nothing when the user
+                                         cancels
   rex-docx eval EXPR [-b BLOCK]          evaluate a JavaScript expression in the page; print its value as JSON
   rex-docx agent skill                   print the skill that teaches a coding agent to use rex-docx
   rex-docx agent setup                   install the skill for each coding agent found here (Claude Code in
@@ -59,15 +65,15 @@ const USAGE = `usage:
                                          it moved to, or that this is already the newest
 
 Converted and new documents live in workspaces under $XDG_STATE_HOME/rex-docx/documents (by default
-~/.local/state/rex-docx/documents): the .tsx, its assets/ and the .docx it renders to. A .tsx given as
-FILE is used where it is.
+~/.local/state/rex-docx/documents): the .tsx, its assets/, the .docx it renders to, and where it was
+last saved. A .tsx given as FILE is used where it is.
 The pane is -b BLOCK, or else the only document pane in $REX_SESSION.
   rex-docx --help                        print this help
   rex-docx --version                     print rex-docx's version`;
 
 class UsageError extends Error {}
 
-type OptionName = "out" | "port" | "block" | "focus";
+type OptionName = "out" | "port" | "block" | "focus" | "ask";
 
 /** The options each command takes; any other given to it is a usage error. */
 const COMMAND_OPTIONS = {
@@ -82,7 +88,7 @@ const COMMAND_OPTIONS = {
   text: ["block"],
   selection: ["block"],
   quote: ["block"],
-  save: ["block"],
+  save: ["block", "ask"],
   eval: ["block"],
   agent: [],
   rex: [],
@@ -124,14 +130,9 @@ function servedModule(file: string): string {
   return isDocx(file) ? moduleOf(file) : file;
 }
 
-/** Where the workspace holding `tsx` says its document came from, or null for a module outside one. */
-function originOf(tsx: string): Origin | null {
-  return workspaceOf({ documents: documentsDirectory(), tsx })?.origin ?? null;
-}
-
 async function serve(file: string, port: number, out: string | undefined): Promise<void> {
   const tsx = servedModule(file);
-  console.log(await servePreview({ tsx, out: out ?? outputPath(tsx), origin: originOf(tsx), title: basename(file), port }));
+  console.log(await servePreview({ tsx, out: out ?? outputPath(tsx), documents: documentsDirectory(), title: basename(file), port }));
 }
 
 /** A pane that cannot start records why for the `rex-docx open` waiting on it, since its terminal closes
@@ -150,9 +151,10 @@ async function showFile(file: string, panes: string): Promise<number> {
   const rex = await rexPaneOf(process.env);
   const tsx = realpathSync(servedModule(file));
   const out = outputPath(tsx);
-  const url = await servePreview({ tsx, out, origin: originOf(tsx), title: basename(file), port: 0 });
-  const document = { file: realpathSync(file), tsx: documentModule({ file, documents: documentsDirectory() }), out, url };
-  return showInPane({ document, panes, rex });
+  const documents = documentsDirectory();
+  const url = await servePreview({ tsx, out, documents, title: basename(file), port: 0 });
+  const document = { file: realpathSync(file), tsx: documentModule({ file, documents }), out, url };
+  return showInPane({ document, panes, documents, rex });
 }
 
 /** A .docx is converted here, so what the conversion could not keep is printed where `open` was run:
@@ -192,8 +194,18 @@ async function quote(block: string | undefined): Promise<void> {
   process.stdout.write(agentMessage({ pane, selection: await readSelection(pane) }));
 }
 
-function save(to: string | undefined, block: string | undefined): void {
-  console.log(saveCopy({ from: documentPane(block).out, to: to ?? join(homedir(), "Downloads") }));
+/** A PATH is written without asking; else the path the document was last saved to, unless `ask`;
+ *  else the pane shows the save dialog. A cancelled dialog saves nothing, and is no failure. */
+async function save(given: string | undefined, ask: boolean, block: string | undefined): Promise<void> {
+  if (given !== undefined && ask) throw new UsageError("save takes a PATH or --ask, not both");
+  const { tsx, out, evalPort } = documentPane(block);
+  const workspace = workspaceOf({ documents: documentsDirectory(), tsx });
+  let to: string | undefined;
+  if (given !== undefined) to = resolve(given);
+  else if (!ask) to = workspace?.saved?.path;
+  const path = to === undefined ? await saveThroughPane(evalPort) : saveDocument({ tsx, out, to, workspace });
+  if (path === null) console.error("rex-docx: not saved: the save dialog was cancelled");
+  else console.log(path);
 }
 
 async function evaluate(expression: string, block: string | undefined): Promise<void> {
@@ -269,6 +281,7 @@ async function run(args: readonly string[]): Promise<void> {
       port: { type: "string" },
       block: { type: "string", short: "b" },
       focus: { type: "boolean" },
+      ask: { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean" },
     },
@@ -285,7 +298,7 @@ async function run(args: readonly string[]): Promise<void> {
   if (command === undefined) throw new UsageError("missing command");
   if (!isCommand(command)) throw new UsageError(`unknown command ${command}`);
   const allowed: readonly OptionName[] = COMMAND_OPTIONS[command];
-  for (const name of ["out", "port", "block", "focus"] as const) {
+  for (const name of ["out", "port", "block", "focus", "ask"] as const) {
     if (values[name] !== undefined && !allowed.includes(name)) throw new UsageError(`${command} takes no --${name}`);
   }
   switch (command) {
@@ -293,7 +306,7 @@ async function run(args: readonly string[]): Promise<void> {
       const [template, name] = files;
       if (template === undefined) throw new UsageError("missing TEMPLATE");
       atMost(2, files);
-      console.log(newDocument({ template, name, documents: documentsDirectory() }));
+      console.log(newDocument({ template, name, documents: documentsDirectory(), folder: process.cwd() }));
       return;
     }
     case "templates":
@@ -324,7 +337,7 @@ async function run(args: readonly string[]): Promise<void> {
       return quote(values.block);
     case "save":
       atMost(1, files);
-      return save(files[0], values.block);
+      return save(files[0], values.ask === true, values.block);
     case "eval":
       return evaluate(oneFile(files, "EXPR"), values.block);
     case "agent":

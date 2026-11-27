@@ -10,13 +10,9 @@ const SETTLE_MS = 150;
 export function watchModule(file: string, onChange: () => void): void {
   const name = basename(file);
   const assets = join(dirname(file), "assets");
-  let timer: NodeJS.Timeout | undefined;
   let assetWatcher: FSWatcher | null = null;
 
-  const changed = (): void => {
-    clearTimeout(timer);
-    timer = setTimeout(onChange, SETTLE_MS);
-  };
+  const changed = settling(onChange);
   const watchAssets = (): void => {
     if (assetWatcher === null && existsSync(assets)) assetWatcher = watch(assets, { recursive: true }, changed);
   };
@@ -26,4 +22,22 @@ export function watchModule(file: string, onChange: () => void): void {
     if (filename === null || filename === name || filename === "assets") changed();
   });
   watchAssets();
+}
+
+/** Watches one file the same way, through its directory, ignoring the directory's other files. */
+export function watchFile(file: string, onChange: () => void): void {
+  const name = basename(file);
+  const changed = settling(onChange);
+  watch(dirname(file), (_event, filename) => {
+    if (filename === null || filename === name) changed();
+  });
+}
+
+/** Calls `onChange` once the calls to the function it returns have stopped for `SETTLE_MS`. */
+function settling(onChange: () => void): () => void {
+  let timer: NodeJS.Timeout | undefined;
+  return () => {
+    clearTimeout(timer);
+    timer = setTimeout(onChange, SETTLE_MS);
+  };
 }

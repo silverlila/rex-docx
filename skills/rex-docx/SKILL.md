@@ -12,8 +12,8 @@ render that succeeds writes the `.docx` again.
 **Where documents live**: a document rex-docx converts or starts from a template lives in a workspace
 of its own, `~/.local/state/rex-docx/documents/<stem>-<id>/` (under `$XDG_STATE_HOME` when that is
 set), holding `<stem>.tsx`, its images under `assets/`, and the rendered `<stem>.docx`. Nothing is
-written into the person's folder. `open` and `new` print the `.tsx` to edit; use that path, and don't
-look for a `.tsx` beside the `.docx`.
+written into the person's folder until the document is saved. `open` and `new` print the `.tsx` to edit;
+use that path, and don't look for a `.tsx` beside the `.docx`.
 
 ## Start or open a document
 
@@ -47,8 +47,11 @@ already up, and `rex-docx text` reads it whenever you need to check.
   workspace. For a `.tsx` outside one, when a `<stem>.docx` that rex-docx did not write is already
   there (a file saved from Word, say), the output is `<stem>.edited.docx`, so that file is never
   overwritten. `rex-docx ls` lists the open panes with each one's output path.
-- **Saving a copy**: `rex-docx save [PATH]` copies the pane's `.docx` to PATH, or into a directory
-  (default `~/Downloads`) without replacing a file there, and prints where it went.
+- **Saving**: when the person asks for the document somewhere, `rex-docx save PATH` copies the pane's
+  `.docx` to PATH (or into the directory PATH, beside any file of the same name), asking nothing, and
+  prints where it went. The workspace remembers that path, and `rex-docx save` with no PATH writes there
+  again; before any save, it shows the person the save dialog and waits for them, so give a PATH rather
+  than leave a dialog open. The person saves with Shift+Cmd+S themselves.
 - Without a pane, `rex-docx render report.tsx` writes the `.docx` once and prints its path.
 
 ## The react-docx API

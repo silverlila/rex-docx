@@ -8,7 +8,7 @@
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { DocxPreview } from "@react-docx/core/html";
-import { decodeState, type PreviewError, type PreviewFiles, type PreviewState } from "./state.ts";
+import { decodeState, type PreviewError, type PreviewFiles, type PreviewState, type SaveState } from "./state.ts";
 import { selectedText } from "./selection.ts";
 import "./agent.tsx";
 
@@ -31,24 +31,59 @@ function Preview({ state }: { state: PreviewState }) {
   return (
     <>
       {state.error === null ? null : <ErrorBar error={state.error} />}
-      <FileStrip files={state.files} savedAt={state.savedAt} failed={state.error !== null} />
+      <FileStrip files={state.files} savedAt={state.savedAt} save={state.save} failed={state.error !== null} />
       {state.tree === null ? null : <DocxPreview document={state.tree} />}
     </>
   );
 }
 
-/** Above the first page, as wide as it: where the document is from, and when its .docx was last
- *  written. It scrolls away with the document. */
-function FileStrip({ files, savedAt, failed }: { files: PreviewFiles; savedAt: number | null; failed: boolean }) {
-  const time = savedAt === null ? null : new Date(savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+/** Above the first page, as wide as it: where the document is from, and whether it is saved. It
+ *  scrolls away with the document. */
+function FileStrip({ files, savedAt, save, failed }: { files: PreviewFiles; savedAt: number | null; save: SaveState | null; failed: boolean }) {
   return (
     <div className="files">
       <Where files={files} />
-      <span className={failed ? "saved failed" : "saved"}>
-        {failed ? "Last edit not saved" : time === null ? "Not saved yet" : `Saved ${time}`}
-      </span>
+      {failed ? <span className="saved failed">Last edit not saved</span> : save === null ? <Written at={savedAt} /> : <Saved save={save} />}
     </div>
   );
+}
+
+/** A module outside a workspace is saved where it is, each time its .docx is written. */
+function Written({ at }: { at: number | null }) {
+  return <span className="saved">{at === null ? "Not saved yet" : `Saved ${clockTime(at)}`}</span>;
+}
+
+/** A workspace's document: whether the user has saved it, where, and whether it was edited since. The
+ *  folder gives way to the file's name and the time when the strip is too narrow for all three. */
+function Saved({ save }: { save: SaveState }) {
+  switch (save.kind) {
+    case "unsaved":
+      return <span className="saved">Not saved</span>;
+    case "saved": {
+      const slash = save.to.lastIndexOf("/") + 1;
+      return (
+        <span className="saved to" title={save.to}>
+          <span className="folder">Saved to {save.to.slice(0, slash)}</span>
+          <span className="file">{save.to.slice(slash)}</span>
+          <span className="time">{`\u00a0· ${clockTime(save.at)}`}</span>
+        </span>
+      );
+    }
+    case "edited":
+      return (
+        <span className="saved" title={`Last saved to ${save.to} at ${clockTime(save.at)}`}>
+          Edited since saved
+        </span>
+      );
+    default: {
+      const unhandled: never = save;
+      throw new Error(`unhandled save state ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
+function clockTime(at: number): string {
+  return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 /** A module the user named: its folder and name, and the .docx it writes. A workspace's module: the

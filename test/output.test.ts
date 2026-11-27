@@ -82,17 +82,16 @@ describe("rex-docx save", () => {
     expect(treeText(readDocument(to))).toBe("Dear reader");
   });
 
-  it("copies it into ~/Downloads by default, beside a file of the same name rather than over it", async () => {
+  it("copies it into a directory given as PATH, beside a file of the same name rather than over it", async () => {
     const { directory, env } = await shownDocument();
-    const home = tempDirectory();
-    mkdirSync(join(home, "Downloads"));
-    writeFileSync(join(home, "Downloads", "letter.docx"), "an earlier download");
+    const into = tempDirectory();
+    writeFileSync(join(into, "letter.docx"), "an earlier copy");
 
-    const result = await rexDocx(["save", "-b", "block:shown"], directory, { ...env, HOME: home });
+    const result = await rexDocx(["save", into, "-b", "block:shown"], directory, env);
 
-    expect(result.stdout).toBe(`${join(home, "Downloads", "letter (1).docx")}\n`);
-    expect(readFileSync(join(home, "Downloads", "letter.docx"), "utf8")).toBe("an earlier download");
-    expect(treeText(readDocument(join(home, "Downloads", "letter (1).docx")))).toBe("Dear reader");
+    expect(result.stdout).toBe(`${join(into, "letter (1).docx")}\n`);
+    expect(readFileSync(join(into, "letter.docx"), "utf8")).toBe("an earlier copy");
+    expect(treeText(readDocument(join(into, "letter (1).docx")))).toBe("Dear reader");
   });
 
   it("exits 1 when the block is not a document pane", async () => {

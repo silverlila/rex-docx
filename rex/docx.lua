@@ -6,10 +6,13 @@
 -- instead.
 -- Shift+Cmd+E pastes the text selected in a document pane, with the .tsx it
 -- comes from and where in the document it starts, into a coding agent's prompt.
--- Shift+Cmd+S, in a document pane, saves a copy of its .docx to ~/Downloads.
+-- Shift+Cmd+S, in a document pane, saves its .docx: the first time where the
+-- user chooses in the save dialog, then to the same file. Docx: Save As…
+-- always asks.
 -- Shift+Cmd+N starts a document from a template and opens it.
 -- rex-docx keeps a converted or new document's .tsx, images and output in a
--- workspace of its own, so neither writes anything into the pane's folder.
+-- workspace of its own, so neither writes anything into the pane's folder
+-- until the user saves it there.
 
 local terminal = "com.superlogical.terminal"
 -- The rex-docx this plugin runs: `rex-docx rex install` writes its own path here.
@@ -27,12 +30,13 @@ local function pane_dir(block_id)
   end
 end
 
--- Runs rex-docx and returns its stdout, or raises its error. Actions run with
--- a bare environment, so rex-docx runs in a login shell, which gives it the
--- environment a pane's command gets.
-local function run_rex_docx(command, timeout)
+-- Runs rex-docx in `dir` (default wherever Rex runs actions) and returns its
+-- stdout, or raises its error. Actions run with a bare environment, so rex-docx
+-- runs in a login shell, which gives it the environment a pane's command gets.
+local function run_rex_docx(command, timeout, dir)
   local shell = os.getenv("SHELL") or "/bin/sh"
   local argv = { shell, "-lc", 'exec "$0" "$@"' }
+  if dir then argv = { shell, "-lc", 'cd "$0" && exec "$@"', dir } end
   for _, word in ipairs(command) do table.insert(argv, word) end
   local r, err = rex.exec(argv, { timeout = timeout })
   if r == nil then error(err, 0) end
@@ -99,23 +103,45 @@ rex.action{
     if name == nil then return end
     if name:match("^%s*$") then name = template end
 
-    local path = trim(run_rex_docx({ rex_docx, "new", template, trim(name) }, 15))
+    -- rex-docx new records the folder it runs in, where the first save offers
+    -- to put the document.
+    local dir = (ctx.block_id and pane_dir(ctx.block_id)) or os.getenv("HOME")
+    local path = trim(run_rex_docx({ rex_docx, "new", template, trim(name) }, 15, dir))
     return open_document(path, ctx.block_id, args.focus)
   end,
 }
 
+-- The save dialog waits for the person, so a save may take as long as they do.
+local SAVE_TIMEOUT = 3600
+
+-- Saves the document in the pane, asking where through the save dialog over
+-- it when `ask` is set or it has not been saved before. Returns where it was
+-- saved, or nil when the person cancelled.
+local function save_document(block_id, ask)
+  if block_id == nil then error("focus a document pane first", 0) end
+  local command = { rex_docx, "save", "-b", block_id }
+  if ask then table.insert(command, "--ask") end
+  local path = trim(run_rex_docx(command, SAVE_TIMEOUT))
+  if path == "" then return nil end
+  return { path = path }
+end
+
 rex.action{
   name        = "docx_save",
-  title       = "Docx: Save a Copy to Downloads",
-  description = "Copy the focused document pane's .docx into ~/Downloads, beside any file of the same name, and show it in Finder.",
+  title       = "Docx: Save",
+  description = "Save the focused document pane's .docx: the first time to where you choose in the save dialog, then to the same file.",
   category    = "Docx",
-  keywords    = "word docx react-docx save download export copy",
-  run         = function(ctx)
-    if ctx.block_id == nil then error("focus a document pane first", 0) end
-    local path = trim(run_rex_docx({ rex_docx, "save", "-b", ctx.block_id }, 15))
-    rex.exec({ "/usr/bin/open", "-R", path }, { timeout = 5 })
-    return { path = path }
-  end,
+  keywords    = "word docx react-docx save export",
+  run         = function(ctx) return save_document(ctx.block_id, false) end,
+}
+
+rex.action{
+  name        = "docx_save_as",
+  title       = "Docx: Save As…",
+  description = "Save the focused document pane's .docx to where you choose in the save dialog, and keep saving there.",
+  category    = "Docx",
+  keywords    = "word docx react-docx save as export copy",
+  run         = function(ctx) return save_document(ctx.block_id, true) end,
 }
 
 -- Sending a selection to a coding agent ------------------------------------

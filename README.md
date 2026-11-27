@@ -11,8 +11,14 @@ Opening or starting a document writes nothing into your folder. Each document re
 starts from a template lives in a workspace of its own under `$XDG_STATE_HOME/rex-docx/documents/`, by
 default `~/.local/state/rex-docx/documents/`: a `<stem>-<id>/` folder holding `<stem>.tsx`, its images
 under `assets/`, the rendered `<stem>.docx`, and `workspace.json`, which records where the document came
-from. Opening the same `.docx` again resumes its workspace and the edits in it. A `.tsx` you name
-yourself is used where it is.
+from and where it was last saved. Opening the same `.docx` again resumes its workspace and the edits in
+it. A `.tsx` you name yourself is used where it is.
+
+The document lands in your folder when you save it. The first save shows the macOS save dialog over the
+pane, starting at the `.docx` a converted document came from, or in the folder a new one was started
+in; when the conversion dropped something, the dialog says so, in case you are replacing the original.
+Later saves write to the same file without asking. The strip above the first page says whether the
+document is saved, where, and whether it was edited since.
 
 The `.docx` is written beside the `.tsx` as `<stem>.docx`. Outside a workspace, when a `<stem>.docx`
 that rex-docx did not write is already there, such as a file someone has since saved from Word, it is
@@ -99,7 +105,7 @@ To publish a release, set `version` in `package.json` and push a tag `v<version>
 
 | Command | What it does |
 | --- | --- |
-| `rex-docx new TEMPLATE [NAME]` | Start a document named NAME (by default TEMPLATE) from a template (`blank`, `invoice`, `letter`, `resume`) in a new workspace, and print its `.tsx`. |
+| `rex-docx new TEMPLATE [NAME]` | Start a document named NAME (by default TEMPLATE) from a template (`blank`, `invoice`, `letter`, `resume`) in a new workspace, and print its `.tsx`. Its first save starts in the current directory. |
 | `rex-docx templates` | List the templates. |
 | `rex-docx open FILE [-b BLOCK] [--focus]` | Show FILE (`.docx` or `.tsx`) in a Rex pane: focus the pane already showing it, or split a new one beside BLOCK (default `$REX_BLOCK`), without taking focus unless `--focus`. A `.docx` is converted into its workspace first, or its workspace resumed, and what the conversion could not keep is printed to stderr. Waits for a new pane to start and prints its block id, then the `.tsx` to edit, or exits 1 with the pane's error. |
 | `rex-docx ls` | List the open document panes, one per line: block, file, output, URL. |
@@ -109,7 +115,7 @@ To publish a release, set `version` in `package.json` and push a tag `v<version>
 | `rex-docx text [-b BLOCK]` | Print the document's file name and `.tsx`, then the text the pane shows, page by page. |
 | `rex-docx selection [-b BLOCK]` | Print the tree path of the element the selection starts in, then the selected text. Exits 1 when nothing is selected. |
 | `rex-docx quote [-b BLOCK]` | Print the selection as Shift+Cmd+E pastes it into an agent's prompt. |
-| `rex-docx save [PATH] [-b BLOCK]` | Copy the pane's `.docx` to PATH, or into a directory (default `~/Downloads`) as `<stem>.docx`, or `<stem> (1).docx` when that name is taken; print where it went. |
+| `rex-docx save [PATH] [--ask] [-b BLOCK]` | Save the pane's `.docx` and print where it went. With PATH, copy it there without asking, or into the directory PATH as `<stem>.docx`, or `<stem> (1).docx` when that name is taken. Without, write it to where it was last saved, or, before the first save or with `--ask`, to where the user chooses in the save dialog over the pane. A cancelled dialog writes nothing, prints nothing on stdout, and exits 0. A document in a workspace records where it was saved; a `.tsx` outside one does not, so each save of it without PATH asks. |
 | `rex-docx eval EXPR [-b BLOCK]` | Evaluate a JavaScript expression in the pane's page and print its value as JSON. |
 | `rex-docx agent skill` | Print the skill that teaches a coding agent to use rex-docx (`skills/rex-docx/SKILL.md`, built into the binary). |
 | `rex-docx agent setup` | Install that skill for each coding agent found: Claude Code when `~/.claude` exists, Codex when `~/.codex` exists. Prints one line per agent: installed, updated, already current, or left alone. |
@@ -124,8 +130,10 @@ The commands that read a pane take the pane given by `-b`, or else the only docu
 In Rex, **Shift+Cmd+D** asks for a file, relative to the focused pane's directory, and opens it in a pane
 beside it. Closing the pane stops its server and its window. **Shift+Cmd+E**, in a document pane, pastes the
 selected text into the coding agent's prompt, with the `.tsx` it comes from and where it starts.
-**Shift+Cmd+S**, in a document pane, saves a copy of its `.docx` to `~/Downloads` and shows it in Finder.
-**Shift+Cmd+N** asks for a template and a name, creates the document in a new workspace, and opens it.
+**Shift+Cmd+S**, in a document pane, saves its `.docx`: the first time where you choose in the save
+dialog, then to the same file. **Docx: Save As…** in the palette always asks. **Shift+Cmd+N** asks for a
+template and a name, creates the document in a new workspace, and opens it; its first save starts in the
+focused pane's folder.
 
 ## For agents
 
@@ -154,7 +162,7 @@ In short:
   the same pane instead of opening another.
 - **The output lands beside the `.tsx`** after every edit that renders: `report.docx` in the workspace
   of a converted `report.docx`, `invoice.docx` in that of an `invoice` started with `new`. `rex-docx ls`
-  shows which. `rex-docx save PATH` copies it wherever the user asks. An edit that fails to render keeps the
+  shows which. `rex-docx save PATH` saves it wherever the user asks. An edit that fails to render keeps the
   last good preview and shows the error on the page.
 - `rex-docx ls` shows which documents are open, and where each one's output goes.
 - **`rex-docx text` shows what the user sees**: the text of each page as the pane draws it, and the error

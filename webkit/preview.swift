@@ -36,9 +36,13 @@
 // Usage: rex-docx-preview URL, run in a Rex pane (REX_SESSION, REX_BLOCK). REX_DOCX_REX names the rex
 // program. Each line on stdin, {"id": 1, "expression": "…"}, is evaluated in the page, and answered on
 // stdout as {"id": 1, "json": "<the value as JSON>"} (absent for undefined) or {"id": 1, "error": "…"}.
+// A line {"id": 2, "save": {"directory": "…", "name": "…", "message": "…" or null}} shows the save
+// dialog over the page, starting there, and is answered {"id": 2, "path": "…"} with the file chosen,
+// {"id": 2} when the user cancels, or {"id": 2, "error": "…"}.
 // The helper exits when its block closes, when stdin closes, or when its parent exits.
 
 import AppKit
+import UniformTypeIdentifiers
 import WebKit
 
 // MARK: - Rex
@@ -490,10 +494,26 @@ final class Preview: NSObject, WKNavigationDelegate {
         web.reload()
     }
 
-    /// Answers one request from stdin: the expression's value as JSON, or what it threw.
-    func evaluate(_ line: Data) {
+    /// Answers one request from stdin: an expression to evaluate, or the save dialog to show.
+    func answer(_ line: Data) {
         guard let request = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
-              let id = request["id"], let expression = request["expression"] as? String else { return }
+              let id = request["id"] else { return }
+        if let expression = request["expression"] as? String {
+            evaluate(expression, id: id)
+        } else if let save = request["save"] as? [String: Any] {
+            askWhereToSave(save, id: id)
+        } else {
+            Preview.reply(["id": id, "error": "the request is neither an expression nor a save"])
+        }
+    }
+
+    static func reply(_ reply: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: reply) else { return }
+        FileHandle.standardOutput.write(data + Data("\n".utf8))
+    }
+
+    /// The expression's value as JSON, or what it threw.
+    func evaluate(_ expression: String, id: Any) {
         web.callAsyncJavaScript("return JSON.stringify(await (\(expression)));", arguments: [:], in: nil, in: .page) { result in
             var reply: [String: Any] = ["id": id]
             switch result {
@@ -503,8 +523,34 @@ final class Preview: NSObject, WKNavigationDelegate {
                 let message = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
                 reply["error"] = message ?? error.localizedDescription
             }
-            guard let data = try? JSONSerialization.data(withJSONObject: reply) else { return }
-            FileHandle.standardOutput.write(data + Data("\n".utf8))
+            Preview.reply(reply)
+        }
+    }
+
+    /// Shows the save dialog as a sheet on this window, which takes the focus so the person can type a
+    /// name, and answers with the file chosen. macOS asks before a file is replaced.
+    func askWhereToSave(_ options: [String: Any], id: Any) {
+        guard shown else {
+            Preview.reply(["id": id, "error": "the pane is not on screen, so it cannot show the save dialog; give rex-docx save a PATH"])
+            return
+        }
+        guard window.attachedSheet == nil else {
+            Preview.reply(["id": id, "error": "the save dialog is already open"])
+            return
+        }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "docx") ?? .data]
+        panel.canCreateDirectories = true
+        panel.isExtensionHidden = false
+        if let directory = options["directory"] as? String { panel.directoryURL = URL(fileURLWithPath: directory, isDirectory: true) }
+        if let name = options["name"] as? String { panel.nameFieldStringValue = name }
+        if let message = options["message"] as? String { panel.message = message }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKey()
+        panel.beginSheetModal(for: window) { response in
+            var reply: [String: Any] = ["id": id]
+            if response == .OK, let url = panel.url { reply["path"] = url.path }
+            Preview.reply(reply)
         }
     }
 
@@ -521,7 +567,7 @@ final class Preview: NSObject, WKNavigationDelegate {
             while let end = pending.firstIndex(of: UInt8(ascii: "\n")) {
                 let line = Data(pending[pending.startIndex..<end])
                 pending.removeSubrange(pending.startIndex...end)
-                DispatchQueue.main.async { self?.evaluate(line) }
+                DispatchQueue.main.async { self?.answer(line) }
             }
         }
     }
@@ -946,7 +992,8 @@ final class Preview: NSObject, WKNavigationDelegate {
 
     /// Handles a key that Rex binds; false lets the page and menus have it.
     func handleRexKey(_ event: NSEvent) -> Bool {
-        guard let chord = Chord(event), !bindings.isEmpty else { return false }
+        // Keys typed in the save dialog stay with it.
+        guard event.window === window, let chord = Chord(event), !bindings.isEmpty else { return false }
         let typed = (pendingPrefix ?? []) + [chord]
         if let binding = bindings.first(where: { $0.keys == typed }) {
             pendingPrefix = nil
