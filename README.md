@@ -17,13 +17,7 @@ Word documents in a [Rex](https://www.superlogical.com/rex/) pane, written and e
 macOS 13 or later, with Rex:
 
 ```sh
-curl -fsSL https://github.com/OWNER/rex-docx/releases/latest/download/install.sh | sh
-```
-
-Or with Homebrew, then run `rex-docx rex install` and `rex-docx agent setup`:
-
-```sh
-brew install OWNER/tap/rex-docx
+curl -fsSL https://github.com/silverlila/rex-docx/releases/latest/download/install.sh | sh
 ```
 
 From source, with Bun and Xcode's command-line tools:
