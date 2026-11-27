@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Word documents in a Rex pane, written as react-docx JSX and edited by the agent",
+  "license": "MIT",
   "type": "module",
   "repository": "github:OWNER/rex-docx",
   "bin": {
