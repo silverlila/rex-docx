@@ -27,7 +27,7 @@ export function tempCopy(fixture: string): string {
 export type CliResult = { readonly code: number; readonly stdout: string; readonly stderr: string };
 
 function cliEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return { ...process.env, XDG_STATE_HOME: tempDirectory(), ...env };
+  return { ...process.env, REX_DOCX_HOME: tempDirectory(), ...env };
 }
 
 export async function rexDocx(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv = {}): Promise<CliResult> {
@@ -76,7 +76,7 @@ export async function startPane({
 }: {
   readonly file: string;
   readonly cwd: string;
-  readonly env: NodeJS.ProcessEnv & { readonly XDG_STATE_HOME: string };
+  readonly env: NodeJS.ProcessEnv & { readonly REX_DOCX_HOME: string };
   readonly savesTo: string | null;
 }): Promise<OpenPane> {
   const bin = tempDirectory();
@@ -100,7 +100,7 @@ export async function startPane({
   });
   let stderr = "";
   child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
-  const panes = join(env.XDG_STATE_HOME, "rex-docx", "panes");
+  const panes = join(env.REX_DOCX_HOME, "panes");
   const stop = async (): Promise<void> => {
     if (child.exitCode !== null) return;
     const exited = once(child, "exit");
@@ -135,7 +135,7 @@ export function countKind(node: DocumentNode | Node | string, kind: string): num
 }
 
 export function workspaces(state: string): string[] {
-  const documents = join(state, "rex-docx", "documents");
+  const documents = join(state, "documents");
   if (!existsSync(documents)) return [];
   return readdirSync(documents).map((name) => realpathSync(join(documents, name)));
 }

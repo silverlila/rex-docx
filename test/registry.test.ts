@@ -39,8 +39,8 @@ describe("the pane registry", () => {
     expect(livePanes(join(tempDirectory(), "never-made"))).toEqual([]);
   });
 
-  it("lives under XDG_STATE_HOME, or ~/.local/state", () => {
-    expect(panesDirectory({ XDG_STATE_HOME: "/state" })).toBe("/state/rex-docx/panes");
-    expect(panesDirectory({})).toMatch(/\/\.local\/state\/rex-docx\/panes$/);
+  it("lives under REX_DOCX_HOME, or ~/.rex-docx", () => {
+    expect(panesDirectory({ REX_DOCX_HOME: "/elsewhere" })).toBe("/elsewhere/panes");
+    expect(panesDirectory({})).toMatch(/\/\.rex-docx\/panes$/);
   });
 });

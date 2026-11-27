@@ -8,8 +8,8 @@ existing `.docx`, which is converted into one. Edit the `.tsx` and the pane redr
 second, and the `.docx` beside it is written again.
 
 Opening or starting a document writes nothing into your folder. Each document rex-docx converts or
-starts lives in a workspace of its own under `$XDG_STATE_HOME/rex-docx/documents/`, by
-default `~/.local/state/rex-docx/documents/`: a `<stem>-<id>/` folder holding `<stem>.tsx`, its images
+starts lives in a workspace of its own under `~/.rex-docx/documents/` (`$REX_DOCX_HOME/documents/`
+when that is set): a `<stem>-<id>/` folder holding `<stem>.tsx`, its images
 under `assets/`, the rendered `<stem>.docx`, and `workspace.json`, which records where the document came
 from and where it was last saved. Opening the same `.docx` again resumes its workspace and the edits in
 it. A `.tsx` you name yourself is used where it is.

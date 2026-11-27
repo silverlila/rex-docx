@@ -159,7 +159,7 @@ describe("rex-docx open, from the command line", () => {
     const bin = tempDirectory();
     writeFileSync(join(bin, "rex"), "#!/bin/sh\necho 'Rex is not running' >&2\nexit 1\n");
     chmodSync(join(bin, "rex"), 0o755);
-    return { PATH: `${bin}:${process.env.PATH ?? ""}`, XDG_STATE_HOME: tempDirectory() };
+    return { PATH: `${bin}:${process.env.PATH ?? ""}`, REX_DOCX_HOME: tempDirectory() };
   }
 
   function withStandInPanes(): NodeJS.ProcessEnv {
@@ -169,14 +169,14 @@ describe("rex-docx open, from the command line", () => {
       `#!/bin/sh
 [ "$1" = split ] || { echo "rex $1: not expected" >&2; exit 1; }
 sleep 30 </dev/null >/dev/null 2>&1 &
-panes="$XDG_STATE_HOME/rex-docx/panes"
+panes="$REX_DOCX_HOME/panes"
 mkdir -p "$panes"
 printf '{"file":"","tsx":"","out":"","url":"","evalPort":0,"log":"/dev/null","pid":%s,"rex":{"session":"session:test","block":"block:new"}}' "$!" > "$panes/$!.json"
 echo '{"block_ids":["block:new"]}'
 `,
     );
     chmodSync(join(bin, "rex"), 0o755);
-    return { PATH: `${bin}:${process.env.PATH ?? ""}`, XDG_STATE_HOME: tempDirectory() };
+    return { PATH: `${bin}:${process.env.PATH ?? ""}`, REX_DOCX_HOME: tempDirectory() };
   }
 
   it("converts a .docx into its workspace, printing what the conversion could not keep, before it starts a pane", async () => {
@@ -185,7 +185,7 @@ echo '{"block_ids":["block:new"]}'
 
     const result = await rexDocx(["open", "resume.docx"], directory, env);
 
-    const [workspace] = workspaces(env.XDG_STATE_HOME ?? "");
+    const [workspace] = workspaces(env.REX_DOCX_HOME ?? "");
     expect(existsSync(join(workspace ?? "", "resume.tsx"))).toBe(true);
     expect(readdirSync(directory)).toEqual(["resume.docx"]);
     const lines = result.stderr.trimEnd().split("\n");
@@ -202,7 +202,7 @@ echo '{"block_ids":["block:new"]}'
     try {
       const result = await rexDocx(["open", "resume.docx"], directory, env);
 
-      const [workspace] = workspaces(env.XDG_STATE_HOME ?? "");
+      const [workspace] = workspaces(env.REX_DOCX_HOME ?? "");
       expect(result.stdout).toBe(`block:new\n${join(workspace ?? "", "resume.tsx")}\n`);
       expect(result.code).toBe(0);
     } finally {

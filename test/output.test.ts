@@ -65,10 +65,10 @@ describe("rex-docx save", () => {
     letterIn(directory);
     await rexDocx(["render", "letter.tsx"], directory);
     const state = tempDirectory();
-    const panes = join(state, "rex-docx", "panes");
+    const panes = join(state, "panes");
     mkdirSync(panes, { recursive: true });
     recordPane(panes, paneEntry(join(directory, "letter.tsx"), { out: join(directory, "letter.docx") }));
-    return { directory, env: { XDG_STATE_HOME: state } };
+    return { directory, env: { REX_DOCX_HOME: state } };
   }
 
   it("copies the pane's document to the path given", async () => {

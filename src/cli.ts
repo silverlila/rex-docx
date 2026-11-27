@@ -25,6 +25,7 @@ import { livePanes, panesDirectory, recordPaneFailure, type Pane } from "./regis
 import { saveDocument, saveThroughPane } from "./save.ts";
 import { servePreview } from "./serve.ts";
 import { newDocument } from "./new-document.ts";
+import { moveOldWorkspaces } from "./old-home.ts";
 import { releasesUrl, thisChip, upgrade } from "./upgrade.ts";
 import { documentsDirectory, findWorkspace, workspaceOf, workspacesByLastEdit, type Origin } from "./workspace.ts";
 
@@ -83,10 +84,11 @@ const USAGE = `usage:
                                          matches its checksum, then run its rex install; print the version
                                          it moved to, or that this is already the newest
 
-Converted and new documents live in workspaces under $XDG_STATE_HOME/rex-docx/documents (by default
-~/.local/state/rex-docx/documents): the .tsx, its assets/, the .docx it renders to, and where it was
-last saved. A .tsx given as FILE is used where it is. Nothing removes a workspace but forget; opening
-a .docx that changed since it was converted resumes its workspace, and says so on stderr.
+Converted and new documents live in workspaces under ~/.rex-docx/documents ($REX_DOCX_HOME/documents
+when that is set): the .tsx, its assets/, the .docx it renders to, and where it was last saved. A
+.tsx given as FILE is used where it is. Nothing removes a workspace but forget; opening a .docx that
+changed since it was converted resumes its workspace, and says so on stderr. Workspaces in the
+folder rex-docx used before, ~/.local/state/rex-docx, move to ~/.rex-docx on the first command.
 The pane is -b BLOCK, or else the only document pane in $REX_SESSION.
   rex-docx --help                        print this help
   rex-docx --version                     print rex-docx's version`;
@@ -341,6 +343,8 @@ async function run(args: readonly string[]): Promise<void> {
   for (const name of ["out", "port", "block", "focus", "ask", "all"] as const) {
     if (values[name] !== undefined && !allowed.includes(name)) throw new UsageError(`${command} takes no --${name}`);
   }
+  const moved = moveOldWorkspaces();
+  if (moved !== null) console.error(moved);
   switch (command) {
     case "new":
       atMost(1, files);

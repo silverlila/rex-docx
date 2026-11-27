@@ -13,23 +13,23 @@ afterEach(async () => {
   await Promise.all(opened.splice(0).map((pane) => pane.stop()));
 });
 
-function resumeCopy(): { folder: string; docx: string; env: { XDG_STATE_HOME: string } } {
+function resumeCopy(): { folder: string; docx: string; env: { REX_DOCX_HOME: string } } {
   const folder = realpathSync(tempCopy("resume.docx"));
-  return { folder, docx: join(folder, "resume.docx"), env: { XDG_STATE_HOME: tempDirectory() } };
+  return { folder, docx: join(folder, "resume.docx"), env: { REX_DOCX_HOME: tempDirectory() } };
 }
 
-async function open(file: string, cwd: string, env: { XDG_STATE_HOME: string }, savesTo: string | null = null): Promise<OpenPane> {
+async function open(file: string, cwd: string, env: { REX_DOCX_HOME: string }, savesTo: string | null = null): Promise<OpenPane> {
   const pane = await startPane({ file, cwd, env, savesTo });
   opened.push(pane);
   return pane;
 }
 
-function save(args: readonly string[], env: { XDG_STATE_HOME: string }) {
+function save(args: readonly string[], env: { REX_DOCX_HOME: string }) {
   return rexDocx(["save", ...args, "-b", "block:test"], tempDirectory(), env);
 }
 
-function workspaceModule(env: { XDG_STATE_HOME: string }, name: string): string {
-  const [workspace] = workspaces(env.XDG_STATE_HOME);
+function workspaceModule(env: { REX_DOCX_HOME: string }, name: string): string {
+  const [workspace] = workspaces(env.REX_DOCX_HOME);
   if (workspace === undefined) throw new Error("no workspace");
   return join(workspace, name);
 }
@@ -121,7 +121,7 @@ describe("rex-docx save", () => {
 
   it("starts the dialog for a new document in the folder it was started in, under its name", async () => {
     const started = realpathSync(tempDirectory());
-    const env = { XDG_STATE_HOME: tempDirectory() };
+    const env = { REX_DOCX_HOME: tempDirectory() };
     const tsx = (await rexDocx(["new", "acme"], started, env)).stdout.trimEnd();
     const pane = await open(tsx, started, env, join(started, "acme.docx"));
 
@@ -132,7 +132,7 @@ describe("rex-docx save", () => {
   });
 
   it("refuses a PATH together with --ask", async () => {
-    const result = await save(["out.docx", "--ask"], { XDG_STATE_HOME: tempDirectory() });
+    const result = await save(["out.docx", "--ask"], { REX_DOCX_HOME: tempDirectory() });
 
     expect(result.code).toBe(2);
     expect(result.stderr).toMatch(/^rex-docx: save takes a PATH or --ask, not both\n/);

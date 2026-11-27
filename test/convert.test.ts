@@ -18,7 +18,7 @@ describe("rex-docx convert", () => {
     const directory = tempCopy("newsletter.docx");
     const state = tempDirectory();
 
-    const result = await rexDocx(["convert", "newsletter.docx"], directory, { XDG_STATE_HOME: state });
+    const result = await rexDocx(["convert", "newsletter.docx"], directory, { REX_DOCX_HOME: state });
 
     expect(result.code).toBe(0);
     const tsx = result.stdout.trimEnd();
@@ -41,7 +41,7 @@ describe("rex-docx convert", () => {
 
     const originals = ["newsletter", "flyer"].map((stem) => images(readDocument(join(both, `${stem}.docx`))));
 
-    const env = { XDG_STATE_HOME: tempDirectory() };
+    const env = { REX_DOCX_HOME: tempDirectory() };
     const converted = [await rexDocx(["convert", "newsletter.docx"], both, env), await rexDocx(["convert", "flyer.docx"], both, env)];
     const rendered = await Promise.all(converted.map((result) => rexDocx(["render", result.stdout.trimEnd()], both, env)));
 
@@ -52,7 +52,7 @@ describe("rex-docx convert", () => {
 
   it("resumes the .tsx in the workspace, with its edit, instead of regenerating it", async () => {
     const directory = tempCopy("resume.docx");
-    const env = { XDG_STATE_HOME: tempDirectory() };
+    const env = { REX_DOCX_HOME: tempDirectory() };
     const tsx = (await rexDocx(["convert", "resume.docx"], directory, env)).stdout.trimEnd();
     writeFileSync(tsx, "// the edit in progress\n");
 
@@ -63,13 +63,13 @@ describe("rex-docx convert", () => {
   });
 
   it("gives two .docx files of the same name in different folders a workspace each", async () => {
-    const env = { XDG_STATE_HOME: tempDirectory() };
+    const env = { REX_DOCX_HOME: tempDirectory() };
 
     const first = await rexDocx(["convert", "resume.docx"], tempCopy("resume.docx"), env);
     const second = await rexDocx(["convert", "resume.docx"], tempCopy("resume.docx"), env);
 
     expect(first.stdout).not.toBe(second.stdout);
-    expect(workspaces(env.XDG_STATE_HOME).sort()).toEqual([dirname(first.stdout.trimEnd()), dirname(second.stdout.trimEnd())].sort());
+    expect(workspaces(env.REX_DOCX_HOME).sort()).toEqual([dirname(first.stdout.trimEnd()), dirname(second.stdout.trimEnd())].sort());
   });
 
   it("reports the reader's diagnostics on stderr, one line each, naming the .docx", async () => {

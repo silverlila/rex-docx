@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { stateDirectory } from "./registry.ts";
+import { homeDirectory } from "./registry.ts";
 
 const RECORD = "workspace.json";
 const ID_LENGTH = 12;
@@ -20,7 +20,7 @@ export type Saved = { readonly path: string; readonly at: string };
 export type Workspace = { readonly origin: Origin; readonly created: string; readonly saved: Saved | null };
 
 export function documentsDirectory(env: NodeJS.ProcessEnv = process.env): string {
-  return join(stateDirectory(env), "documents");
+  return join(homeDirectory(env), "documents");
 }
 
 export function docxModule({ documents, docx }: { readonly documents: string; readonly docx: string }): string {

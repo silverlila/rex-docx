@@ -94,7 +94,7 @@ describe("rex-docx documents DIR", () => {
   it("lists workspaces' documents first, last edited first, by the .docx each came from or else its .tsx, once each", async () => {
     const folder = realpathSync(tempCopy("resume.docx"));
     const docx = join(folder, "resume.docx");
-    const env = { XDG_STATE_HOME: tempDirectory() };
+    const env = { REX_DOCX_HOME: tempDirectory() };
     const converted = (await rexDocx(["convert", docx], folder, env)).stdout.trimEnd();
     const started = (await rexDocx(["new", "cover"], folder, env)).stdout.trimEnd();
     utimesSync(started, new Date("2030-01-01T00:00:00Z"), new Date("2030-01-01T00:00:00Z"));
@@ -107,7 +107,7 @@ describe("rex-docx documents DIR", () => {
   it("lists a converted document by its .tsx once the .docx it came from is gone", async () => {
     const folder = realpathSync(tempCopy("resume.docx"));
     const docx = join(folder, "resume.docx");
-    const env = { XDG_STATE_HOME: tempDirectory() };
+    const env = { REX_DOCX_HOME: tempDirectory() };
     const converted = (await rexDocx(["convert", docx], folder, env)).stdout.trimEnd();
     rmSync(docx);
 
@@ -116,7 +116,7 @@ describe("rex-docx documents DIR", () => {
 
   it("leaves a file a workspace was saved to to that workspace", async () => {
     const folder = realpathSync(tempDirectory());
-    const env = { XDG_STATE_HOME: tempDirectory() };
+    const env = { REX_DOCX_HOME: tempDirectory() };
     const started = (await rexDocx(["new", "cover"], folder, env)).stdout.trimEnd();
     const pane = await startPane({ file: started, cwd: folder, env, savesTo: null });
     opened.push(pane);

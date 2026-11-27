@@ -10,8 +10,8 @@ shows it as Word would print it and redraws within about a second of every save 
 render that succeeds writes the `.docx` again.
 
 **Where documents live**: a document rex-docx converts or starts lives in a workspace
-of its own, `~/.local/state/rex-docx/documents/<stem>-<id>/` (under `$XDG_STATE_HOME` when that is
-set), holding `<stem>.tsx`, its images under `assets/`, and the rendered `<stem>.docx`. Nothing is
+of its own, `~/.rex-docx/documents/<stem>-<id>/` (under `$REX_DOCX_HOME` when that is set),
+holding `<stem>.tsx`, its images under `assets/`, and the rendered `<stem>.docx`. Nothing is
 written into the person's folder until the document is saved. `open` and `new` print the `.tsx` to edit;
 use that path, and don't look for a `.tsx` beside the `.docx`.
 

@@ -14,12 +14,12 @@ export type Pane = {
   readonly rex: { readonly session: string; readonly block: string } | null;
 };
 
-export function stateDirectory(env: NodeJS.ProcessEnv = process.env): string {
-  return join(env.XDG_STATE_HOME ?? join(homedir(), ".local", "state"), "rex-docx");
+export function homeDirectory(env: NodeJS.ProcessEnv = process.env): string {
+  return env.REX_DOCX_HOME || join(homedir(), ".rex-docx");
 }
 
 export function panesDirectory(env: NodeJS.ProcessEnv = process.env): string {
-  return join(stateDirectory(env), "panes");
+  return join(homeDirectory(env), "panes");
 }
 
 export function logPath(directory: string, pid: number): string {

@@ -14,18 +14,18 @@ afterEach(async () => {
   await Promise.all(opened.splice(0).map((pane) => pane.stop()));
 });
 
-function resumeCopy(): { folder: string; docx: string; env: { XDG_STATE_HOME: string } } {
+function resumeCopy(): { folder: string; docx: string; env: { REX_DOCX_HOME: string } } {
   const folder = realpathSync(tempCopy("resume.docx"));
-  return { folder, docx: join(folder, "resume.docx"), env: { XDG_STATE_HOME: tempDirectory() } };
+  return { folder, docx: join(folder, "resume.docx"), env: { REX_DOCX_HOME: tempDirectory() } };
 }
 
-async function convert(docx: string, env: { XDG_STATE_HOME: string }): Promise<string> {
+async function convert(docx: string, env: { REX_DOCX_HOME: string }): Promise<string> {
   const result = await rexDocx(["convert", docx], dirname(docx), env);
   expect(result.code).toBe(0);
   return result.stdout.trimEnd();
 }
 
-async function open(file: string, cwd: string, env: { XDG_STATE_HOME: string }): Promise<OpenPane> {
+async function open(file: string, cwd: string, env: { REX_DOCX_HOME: string }): Promise<OpenPane> {
   const pane = await startPane({ file, cwd, env, savesTo: null });
   opened.push(pane);
   return pane;
@@ -65,7 +65,7 @@ describe("reopening a .docx that changed since it was converted", () => {
     const folder = realpathSync(tempDirectory());
     const docx = join(folder, "my resume.docx");
     copyFileSync(fileURLToPath(new URL("./fixtures/resume.docx", import.meta.url)), docx);
-    const env = { XDG_STATE_HOME: tempDirectory() };
+    const env = { REX_DOCX_HOME: tempDirectory() };
     await convert(docx, env);
     copyFileSync(NEWSLETTER, docx);
 
@@ -120,7 +120,7 @@ describe("rex-docx ls --all", () => {
   });
 
   it("lists a document started from a template, before there was only the blank one, as new", async () => {
-    const env = { XDG_STATE_HOME: tempDirectory() };
+    const env = { REX_DOCX_HOME: tempDirectory() };
     const started = (await rexDocx(["new", "acme"], tempDirectory(), env)).stdout.trimEnd();
     const record = join(dirname(started), "workspace.json");
     const workspace = JSON.parse(readFileSync(record, "utf8"));
@@ -133,7 +133,7 @@ describe("rex-docx ls --all", () => {
   });
 
   it("prints nothing when there are no workspaces", async () => {
-    const result = await rexDocx(["ls", "--all"], tempDirectory(), { XDG_STATE_HOME: tempDirectory() });
+    const result = await rexDocx(["ls", "--all"], tempDirectory(), { REX_DOCX_HOME: tempDirectory() });
 
     expect(result).toEqual({ code: 0, stdout: "", stderr: "" });
   });
@@ -154,7 +154,7 @@ describe("rex-docx forget", () => {
       const result = await rexDocx(["forget", name({ docx, tsx })], tempDirectory(), env);
 
       expect(result).toEqual({ code: 0, stdout: `${dirname(tsx)}\n`, stderr: "" });
-      expect(workspaces(env.XDG_STATE_HOME)).toEqual([]);
+      expect(workspaces(env.REX_DOCX_HOME)).toEqual([]);
       expect(existsSync(docx)).toBe(true);
     });
   }
@@ -170,7 +170,7 @@ describe("rex-docx forget", () => {
 
     expect(relative.stdout).toBe(`${dirname(first)}\n`);
     expect(deleted.stdout).toBe(`${dirname(first)}\n`);
-    expect(workspaces(env.XDG_STATE_HOME)).toEqual([]);
+    expect(workspaces(env.REX_DOCX_HOME)).toEqual([]);
   });
 
   it("refuses, removing nothing, while a pane shows the document", async () => {
@@ -180,7 +180,7 @@ describe("rex-docx forget", () => {
     const result = await rexDocx(["forget", docx], tempDirectory(), env);
 
     expect(result).toEqual({ code: 1, stdout: "", stderr: `rex-docx: ${docx}: the pane block:test shows this document; close it first\n` });
-    expect(workspaces(env.XDG_STATE_HOME)).toHaveLength(1);
+    expect(workspaces(env.REX_DOCX_HOME)).toHaveLength(1);
   });
 
   it("exits 1 naming a document no workspace holds", async () => {
@@ -190,6 +190,6 @@ describe("rex-docx forget", () => {
     const result = await rexDocx(["forget", "/nowhere/report.docx"], tempDirectory(), env);
 
     expect(result).toEqual({ code: 1, stdout: "", stderr: "rex-docx: /nowhere/report.docx: no workspace holds this document\n" });
-    expect(workspaces(env.XDG_STATE_HOME)).toHaveLength(1);
+    expect(workspaces(env.REX_DOCX_HOME)).toHaveLength(1);
   });
 });

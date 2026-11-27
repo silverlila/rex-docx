@@ -34,8 +34,8 @@ function serving(answer: (expression: string) => Answer): number {
 async function evaluate(expression: string, port: number): Promise<{ code: number; stdout: string; stderr: string }> {
   const state = tempDirectory();
   const rex = { session: "session:test", block: "block:stand-in" };
-  recordPane(panesDirectory({ XDG_STATE_HOME: state }), paneEntry("/docs/resume.tsx", { evalPort: port, rex }));
-  return rexDocx(["eval", expression, "-b", "block:stand-in"], state, { XDG_STATE_HOME: state });
+  recordPane(panesDirectory({ REX_DOCX_HOME: state }), paneEntry("/docs/resume.tsx", { evalPort: port, rex }));
+  return rexDocx(["eval", expression, "-b", "block:stand-in"], state, { REX_DOCX_HOME: state });
 }
 
 describe("evaluating in a pane's page", () => {

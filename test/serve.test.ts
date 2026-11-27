@@ -117,7 +117,7 @@ describe("rex-docx serve", () => {
   it("converts a .docx into a workspace holding the .tsx, its assets and the output, leaving the .docx's folder as it was", async () => {
     const directory = tempCopy("newsletter.docx");
     const state = tempDirectory();
-    await serve(["newsletter.docx"], directory, { XDG_STATE_HOME: state });
+    await serve(["newsletter.docx"], directory, { REX_DOCX_HOME: state });
 
     const workspace = onlyWorkspace(state);
 
@@ -128,14 +128,14 @@ describe("rex-docx serve", () => {
 
   it("resumes the same workspace, with its edit, when the .docx is served again", async () => {
     const directory = tempCopy("resume.docx");
-    const env = { XDG_STATE_HOME: tempDirectory() };
+    const env = { REX_DOCX_HOME: tempDirectory() };
     (await serve(["resume.docx"], directory, env)).stop();
-    editFile(join(onlyWorkspace(env.XDG_STATE_HOME), "resume.tsx"), ">JOHN DOE<", ">JANE ROE<");
+    editFile(join(onlyWorkspace(env.REX_DOCX_HOME), "resume.tsx"), ">JOHN DOE<", ">JANE ROE<");
 
     const { url } = await serve(["resume.docx"], directory, env);
 
     expect(treeText((await fetchState(url)).tree ?? "")).toContain("JANE ROE");
-    expect(workspaces(env.XDG_STATE_HOME)).toHaveLength(1);
+    expect(workspaces(env.REX_DOCX_HOME)).toHaveLength(1);
   });
 
   it("names the .docx a converted document came from, and when its output was written", async () => {
@@ -151,7 +151,7 @@ describe("rex-docx serve", () => {
   });
 
   it("says a new document is new", async () => {
-    const env = { XDG_STATE_HOME: tempDirectory() };
+    const env = { REX_DOCX_HOME: tempDirectory() };
     const tsx = (await rexDocx(["new", "acme"], tempDirectory(), env)).stdout.trimEnd();
     const { url } = await serve([tsx], tempDirectory(), env);
 
@@ -169,7 +169,7 @@ describe("rex-docx serve", () => {
   it("sends an event after the .tsx is saved, and the new tree and the output .docx carry the edit", async () => {
     const directory = tempCopy("resume.docx");
     const state = tempDirectory();
-    const { url } = await serve(["resume.docx"], directory, { XDG_STATE_HOME: state });
+    const { url } = await serve(["resume.docx"], directory, { REX_DOCX_HOME: state });
     const workspace = onlyWorkspace(state);
 
     const next = await stateAfterEvents(
@@ -220,7 +220,7 @@ export default <Document><Section><Paragraph><TextRun text="Second draft" /></Pa
   it("keeps the last good tree and reports a broken edit until the next good one", async () => {
     const directory = tempCopy("resume.docx");
     const state = tempDirectory();
-    const served = await serve(["resume.docx"], directory, { XDG_STATE_HOME: state });
+    const served = await serve(["resume.docx"], directory, { REX_DOCX_HOME: state });
     const tsx = join(onlyWorkspace(state), "resume.tsx");
     const brokenLine = lineOf(tsx, ">JOHN DOE<");
 
@@ -246,7 +246,7 @@ export default <Document><Section><Paragraph><TextRun text="Second draft" /></Pa
   it("serves image bytes that decode to the image files beside the .tsx", async () => {
     const directory = tempCopy("newsletter.docx");
     const stateHome = tempDirectory();
-    const { url } = await serve(["newsletter.docx"], directory, { XDG_STATE_HOME: stateHome });
+    const { url } = await serve(["newsletter.docx"], directory, { REX_DOCX_HOME: stateHome });
 
     const state = await fetchState(url);
 

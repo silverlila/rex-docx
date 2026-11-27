@@ -52,7 +52,7 @@ export default (
 describe("rex-docx pane, outside a Rex pane", () => {
   function outsideRex(): NodeJS.ProcessEnv {
     const home = tempDirectory();
-    return { HOME: home, XDG_STATE_HOME: home, REX_BLOCK: undefined, REX_SESSION: undefined };
+    return { HOME: home, REX_DOCX_HOME: home, REX_BLOCK: undefined, REX_SESSION: undefined };
   }
 
   function failingRex(): string {
