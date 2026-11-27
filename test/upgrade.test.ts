@@ -24,7 +24,7 @@ function standInRelease({ version, log }: { readonly version: string; readonly l
     const contents = tempDirectory();
     writeProgram(join(contents, "rex-docx"), standInProgram({ version, log }));
     const archive = join(release, `rex-docx-${version}-darwin-${arch}.tar.xz`);
-    const tar = Bun.spawnSync(["tar", "-cJf", archive, "-C", contents, "rex-docx"]);
+    const tar = Bun.spawnSync(["tar", "-cJf", archive, "-C", contents, "rex-docx"], { env: process.env });
     if (!tar.success) throw new Error(`tar failed: ${tar.stderr.toString()}`);
     return archive;
   });
@@ -63,7 +63,7 @@ function commandsRun(log: string): string {
 }
 
 async function versionOf(program: string): Promise<string> {
-  const child = Bun.spawn([program, "--version"], { stdout: "pipe" });
+  const child = Bun.spawn([program, "--version"], { stdout: "pipe", env: process.env });
   return (await new Response(child.stdout).text()).trim();
 }
 

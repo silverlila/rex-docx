@@ -1,7 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { chmodSync, copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -15,7 +14,9 @@ const FIXTURES = fileURLToPath(new URL("../fixtures/", import.meta.url));
 const FAKE_WINDOW = fileURLToPath(new URL("./window.ts", import.meta.url));
 
 export function tempDirectory(): string {
-  return mkdtempSync(join(tmpdir(), "rex-docx-test-"));
+  const run = process.env.REX_DOCX_TEST_RUN;
+  if (run === undefined) throw new Error("run the tests with `bun test` in the project, whose bunfig.toml preloads test/support/temp.ts");
+  return mkdtempSync(join(run, "t-"));
 }
 
 export function tempCopy(fixture: string): string {

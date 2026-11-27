@@ -26,7 +26,7 @@ export function releasesUrl({ repository, env }: { readonly repository: string; 
 }
 
 export function thisChip(): Arch {
-  const result = Bun.spawnSync(["/usr/sbin/sysctl", "-n", "hw.optional.arm64"]);
+  const result = Bun.spawnSync(["/usr/sbin/sysctl", "-n", "hw.optional.arm64"], { env: process.env });
   return result.success && result.stdout.toString().trim() === "1" ? "arm64" : "x64";
 }
 
@@ -67,7 +67,7 @@ function isNewer(a: string, b: string): boolean {
 }
 
 function run(command: readonly string[], failure: string): string {
-  const result = Bun.spawnSync([...command], { stderr: "pipe" });
+  const result = Bun.spawnSync([...command], { stderr: "pipe", env: process.env });
   if (!result.success) throw new Error(`${failure}:\n${result.stderr.toString().trimEnd()}`);
   return result.stdout.toString();
 }

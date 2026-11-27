@@ -21,7 +21,7 @@ function standInRelease(): string {
     writeFileSync(join(contents, "rex-docx"), standInProgram(arch));
     chmodSync(join(contents, "rex-docx"), 0o755);
     const archive = join(release, `rex-docx-${VERSION}-darwin-${arch}.tar.xz`);
-    const tar = Bun.spawnSync(["tar", "-cJf", archive, "-C", contents, "rex-docx"]);
+    const tar = Bun.spawnSync(["tar", "-cJf", archive, "-C", contents, "rex-docx"], { env: process.env });
     if (!tar.success) throw new Error(`tar failed: ${tar.stderr.toString()}`);
     return archive;
   });
@@ -54,7 +54,7 @@ async function runInstaller({ release, releases, home, env = {} }: {
 }): Promise<Installed> {
   const child = Bun.spawn(["sh"], {
     stdin: Bun.file(join(release, "install.sh")),
-    env: { PATH: process.env.PATH, HOME: home, REX_DOCX_RELEASES_URL: releases, ...env },
+    env: { PATH: process.env.PATH, HOME: home, TMPDIR: process.env.TMPDIR, REX_DOCX_RELEASES_URL: releases, ...env },
     stdout: "pipe",
     stderr: "pipe",
   });
