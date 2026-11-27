@@ -10,6 +10,7 @@ import { createRoot } from "react-dom/client";
 import { DocxPreview } from "@react-docx/core/html";
 import { decodeState, type PreviewError, type PreviewState } from "./state.ts";
 import { selectedText } from "./selection.ts";
+import "./agent.tsx";
 
 declare global {
   interface Window {

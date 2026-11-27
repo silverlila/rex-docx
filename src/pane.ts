@@ -10,8 +10,9 @@ import { createServer } from "node:http";
 import { constants } from "node:os";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
+import { watchAgentStatus } from "./agent-status.ts";
 import { forgetPane, logPath, recordPane, type Pane } from "./registry.ts";
-import { currentSession, rexProgram } from "./rex.ts";
+import { BESIDE, currentSession, rexProgram } from "./rex.ts";
 
 const STOPPING_SIGNALS = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
 const DRAW_TIMEOUT_MS = 20_000;
@@ -58,10 +59,24 @@ export async function showInPane({ document, panes, rex }: { readonly document: 
   const log = logPath(panes, process.pid);
   recordPane(panes, { ...document, evalPort, log, pid: process.pid, rex });
   logToStream(createWriteStream(log, { flags: "a" }));
+  showAgentStatus(rex.session, evaluate);
 
   return new Promise((resolve) => {
     window.once("exit", (code, signal) => resolve(code ?? 128 + (signal === null ? 0 : constants.signals[signal])));
   });
+}
+
+/** Shows the page what the agent in `$REX_DOCX_BESIDE`, the pane this one was opened beside, is doing.
+ *  A pane opened without one shows nothing. */
+function showAgentStatus(session: string, evaluate: (expression: string) => Promise<Answer>): void {
+  const block = process.env[BESIDE];
+  if (block === undefined || block === "") return;
+  const stop = watchAgentStatus({ rex: rexProgram(), session, block }, (status) => {
+    void evaluate(`rexDocxAgent(${JSON.stringify(status)})`).then((answer) => {
+      if (answer.error !== undefined) console.error(`rex-docx: the page could not show the agent's status: ${answer.error}`);
+    });
+  });
+  process.on("exit", stop);
 }
 
 /** Sends each expression to the window as a JSON line, and matches the lines it answers with by id. */

@@ -47,6 +47,10 @@ const REX_DOCX: readonly string[] = Bun.main.startsWith("/$bunfs/")
   ? [process.execPath]
   : [process.execPath, fileURLToPath(new URL("../bin/rex-docx", import.meta.url))];
 
+/** The variable that tells a new pane which block it was opened beside, so it can show what the agent
+ *  there is doing. `rex split` passes no variables of its own, so the pane's command sets it with env. */
+export const BESIDE = "REX_DOCX_BESIDE";
+
 /** Splits a pane running `rex-docx pane PATH` beside the anchor, labelled with the file's name, and
  *  returns its block id. */
 export async function openPane({ path, anchor, focus }: { readonly path: string; readonly anchor: Anchor; readonly focus: boolean }): Promise<string> {
@@ -59,6 +63,7 @@ export async function openPane({ path, anchor, focus }: { readonly path: string;
     `--focus=${focus}`,
     "--json",
     "--",
+    ...(anchor.block === undefined ? [] : ["/usr/bin/env", `${BESIDE}=${anchor.block}`]),
     ...REX_DOCX,
     "pane",
     path,

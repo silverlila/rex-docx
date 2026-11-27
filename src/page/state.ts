@@ -21,6 +21,15 @@ export type PreviewState = { readonly version: number } & (
   | { readonly tree: null; readonly error: PreviewError }
 );
 
+/** An agent that is busy: `working` on its own, or `blocked` until the person answers it. `kind` is
+ *  what a blocked agent waits for ("permission", "question" or "auth"), `msg` its own one-line account. */
+export type AgentStatus = {
+  readonly state: "working" | "blocked";
+  readonly app: string | null;
+  readonly msg: string | null;
+  readonly kind: string | null;
+};
+
 /** Parses the server's JSON. The preview server is its only writer, so the shape is trusted. */
 export function decodeState(json: string): PreviewState {
   return JSON.parse(json, (_key, value: unknown) => (isEncodedBytes(value) ? decodeBase64(value[BYTES]) : value));

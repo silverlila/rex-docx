@@ -142,6 +142,25 @@ body { margin: 0; padding: 24pt 0 0; background: #e4e4e7; -webkit-font-smoothing
   font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap;
 }
 .error .at { font-weight: 600; }
+.agent {
+  position: fixed; left: 50%; bottom: 16px; z-index: 1; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 48px); box-sizing: border-box;
+  padding: 7px 14px 7px 12px; border-radius: 999px; pointer-events: none;
+  background: rgba(24, 24, 27, 0.9); color: #fafafa; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  font: 12px/16px -apple-system, BlinkMacSystemFont, sans-serif; white-space: nowrap;
+  animation: agent-in 150ms ease-out;
+}
+.agent .headline { font-weight: 600; flex: none; }
+.agent .msg { color: #a1a1aa; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.agent .mark { flex: none; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; }
+.agent.working .mark { border: 2px solid rgba(250, 250, 250, 0.25); border-top-color: #fafafa; animation: agent-spin 0.8s linear infinite; }
+.agent.blocked .mark { background: #f59e0b; }
+@keyframes agent-spin { to { transform: rotate(360deg); } }
+@keyframes agent-in { from { opacity: 0; transform: translate(-50%, 4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .agent { animation: none; }
+  .agent.working .mark { animation-duration: 2.4s; }
+}
 `;
 
 function pageHtml(title: string): string {
