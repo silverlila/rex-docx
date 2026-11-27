@@ -1,15 +1,15 @@
 /**
- * What is built into rex-docx: the page's script, the skill, the Rex plugin, the templates, the version.
+ * What is built into rex-docx: the page's script, the skill, the Rex plugin, the blank document, the version.
  *
  * These are Bun macros, so they run when rex-docx is built and a compiled binary needs none of their
  * sources on disk. A macro cannot call `Bun.build`, so the page's script is built with the `bun` CLI.
  */
 
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const PAGE = fileURLToPath(new URL("./page/main.tsx", import.meta.url));
-const TEMPLATES = fileURLToPath(new URL("../templates/", import.meta.url));
+const BLANK = fileURLToPath(new URL("./blank.tsx", import.meta.url));
 const SKILL = fileURLToPath(new URL("../skills/rex-docx/SKILL.md", import.meta.url));
 const PLUGIN = fileURLToPath(new URL("../rex/docx.lua", import.meta.url));
 const PACKAGE = fileURLToPath(new URL("../package.json", import.meta.url));
@@ -54,7 +54,6 @@ export function packageRepository(): string {
   return match[1];
 }
 
-export function templateSources(): Record<string, string> {
-  const names = readdirSync(TEMPLATES).filter((name) => name.endsWith(".tsx"));
-  return Object.fromEntries(names.map((name) => [name.slice(0, -".tsx".length), readFileSync(`${TEMPLATES}${name}`, "utf8")]));
+export function blankSource(): string {
+  return readFileSync(BLANK, "utf8");
 }

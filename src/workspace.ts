@@ -13,7 +13,7 @@ export type Fingerprint = { readonly size: number; readonly mtimeMs: number; rea
 
 export type Origin =
   | { readonly kind: "docx"; readonly path: string; readonly dropped: number; readonly fingerprint: Fingerprint | null }
-  | { readonly kind: "template"; readonly template: string; readonly folder: string };
+  | { readonly kind: "new"; readonly folder: string };
 
 export type Saved = { readonly path: string; readonly at: string };
 
@@ -129,11 +129,11 @@ function parseOrigin(path: string, value: unknown): Origin {
     const dropped = value.dropped ?? 0;
     if (typeof dropped === "number") return { kind: "docx", path: value.path, dropped, fingerprint: parseFingerprint(path, value.fingerprint) };
   }
-  if (isRecord(value) && value.kind === "template" && typeof value.template === "string") {
+  if (isRecord(value) && (value.kind === "new" || value.kind === "template")) {
     const folder = value.folder ?? homedir();
-    if (typeof folder === "string") return { kind: "template", template: value.template, folder };
+    if (typeof folder === "string") return { kind: "new", folder };
   }
-  throw new Error(`${path}: \`origin\` is neither a .docx nor a template`);
+  throw new Error(`${path}: \`origin\` is neither a .docx nor a new document`);
 }
 
 function parseFingerprint(path: string, value: unknown): Fingerprint | null {

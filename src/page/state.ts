@@ -12,7 +12,7 @@ export type PreviewError = {
 export type PreviewFiles =
   | { readonly kind: "module"; readonly folder: string; readonly tsx: string; readonly out: string }
   | { readonly kind: "converted"; readonly from: string }
-  | { readonly kind: "new"; readonly template: string };
+  | { readonly kind: "new" };
 
 export type SaveState =
   | { readonly kind: "unsaved" }

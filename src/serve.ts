@@ -127,8 +127,8 @@ function previewFiles({ tsx, out, origin }: { readonly tsx: string; readonly out
   switch (origin.kind) {
     case "docx":
       return { kind: "converted", from: underHome(origin.path) };
-    case "template":
-      return { kind: "new", template: origin.template };
+    case "new":
+      return { kind: "new" };
     default: {
       const unhandled: never = origin;
       throw new Error(`unhandled origin ${JSON.stringify(unhandled)}`);

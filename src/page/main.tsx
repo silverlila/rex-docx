@@ -104,9 +104,7 @@ function Where({ files }: { files: PreviewFiles }) {
     }
     case "new":
       return (
-        <span className="where">
-          from the <span className="name">{files.template}</span> template
-        </span>
+        <span className="where">New document</span>
       );
     default: {
       const unhandled: never = files;

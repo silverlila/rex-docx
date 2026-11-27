@@ -122,7 +122,7 @@ describe("rex-docx save", () => {
   it("starts the dialog for a new document in the folder it was started in, under its name", async () => {
     const started = realpathSync(tempDirectory());
     const env = { XDG_STATE_HOME: tempDirectory() };
-    const tsx = (await rexDocx(["new", "letter", "acme"], started, env)).stdout.trimEnd();
+    const tsx = (await rexDocx(["new", "acme"], started, env)).stdout.trimEnd();
     const pane = await open(tsx, started, env, join(started, "acme.docx"));
 
     await save([], env);

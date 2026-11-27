@@ -17,7 +17,7 @@ function startingFile({ tsx, out, workspace }: { readonly tsx: string; readonly 
   switch (origin.kind) {
     case "docx":
       return origin.path;
-    case "template":
+    case "new":
       return join(origin.folder, `${basename(tsx, extname(tsx))}.docx`);
     default: {
       const unhandled: never = origin;

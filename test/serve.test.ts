@@ -150,12 +150,12 @@ describe("rex-docx serve", () => {
     expect(state.savedAt).toBeLessThanOrEqual(Date.now());
   });
 
-  it("names the template a new document was started from", async () => {
+  it("says a new document is new", async () => {
     const env = { XDG_STATE_HOME: tempDirectory() };
-    const tsx = (await rexDocx(["new", "letter", "acme"], tempDirectory(), env)).stdout.trimEnd();
+    const tsx = (await rexDocx(["new", "acme"], tempDirectory(), env)).stdout.trimEnd();
     const { url } = await serve([tsx], tempDirectory(), env);
 
-    expect((await fetchState(url)).files).toEqual({ kind: "new", template: "letter" });
+    expect((await fetchState(url)).files).toEqual({ kind: "new" });
   });
 
   it("names the folder, the module and the .docx it writes for a .tsx outside a workspace", async () => {

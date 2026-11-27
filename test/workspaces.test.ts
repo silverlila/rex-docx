@@ -105,7 +105,7 @@ describe("rex-docx ls --all", () => {
     const savedTo = join(realpathSync(tempDirectory()), "for-review.docx");
     expect((await rexDocx(["save", savedTo, "-b", "block:test"], tempDirectory(), env)).code).toBe(0);
     await pane.stop();
-    const started = (await rexDocx(["new", "letter", "acme"], tempDirectory(), env)).stdout.trimEnd();
+    const started = (await rexDocx(["new", "acme"], tempDirectory(), env)).stdout.trimEnd();
     const older = new Date("2026-01-02T03:04:05.000Z");
     utimesSync(converted, older, older);
     utimesSync(started, LATER, LATER);
@@ -114,9 +114,22 @@ describe("rex-docx ls --all", () => {
 
     expect(result).toEqual({
       code: 0,
-      stdout: `${started}\tnew:letter\t-\t2030-01-02T03:04:05.000Z\n${converted}\t${docx}\t${savedTo}\t2026-01-02T03:04:05.000Z\n`,
+      stdout: `${started}\tnew\t-\t2030-01-02T03:04:05.000Z\n${converted}\t${docx}\t${savedTo}\t2026-01-02T03:04:05.000Z\n`,
       stderr: "",
     });
+  });
+
+  it("lists a document started from a template, before there was only the blank one, as new", async () => {
+    const env = { XDG_STATE_HOME: tempDirectory() };
+    const started = (await rexDocx(["new", "acme"], tempDirectory(), env)).stdout.trimEnd();
+    const record = join(dirname(started), "workspace.json");
+    const workspace = JSON.parse(readFileSync(record, "utf8"));
+    writeFileSync(record, JSON.stringify({ ...workspace, origin: { kind: "template", template: "letter", folder: workspace.origin.folder } }));
+
+    const result = await rexDocx(["ls", "--all"], tempDirectory(), env);
+
+    expect(result.code).toBe(0);
+    expect(result.stdout.split("\t").slice(0, 3)).toEqual([started, "new", "-"]);
   });
 
   it("prints nothing when there are no workspaces", async () => {

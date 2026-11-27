@@ -122,26 +122,18 @@ rex.action{
 rex.action{
   name        = "docx_new",
   title       = "Docx: New Document…",
-  description = "Start a document from a template (an invoice, a letter, a résumé…), and open it beside the focused pane.",
+  description = "Start a blank document, for the coding agent beside it to write, and open it beside the focused pane.",
   category    = "Docx",
-  keywords    = "word docx react-docx document new template invoice letter resume",
-  args        = { template = "string?", name = "string?", focus = "boolean?" },
+  keywords    = "word docx react-docx document new blank",
+  args        = { name = "string?", focus = "boolean?" },
   run         = function(ctx, args)
-    local template = args.template
-    if template == nil then
-      local items = {}
-      for name in run_rex_docx({ rex_docx, "templates" }, 15):gmatch("[^\n]+") do
-        table.insert(items, { id = name, title = name, icon = "doc" })
-      end
-      template = rex.ui.pick{ title = "New document from", items = items }
-      if template == nil then return end
-    end
-    local name = args.name or rex.ui.input{ title = "Name the new document", placeholder = template }
+    local name = args.name or rex.ui.input{ title = "Name the new document", placeholder = "untitled" }
     if name == nil then return end
-    if name:match("^%s*$") then name = template end
+    local command = { rex_docx, "new" }
+    if not name:match("^%s*$") then table.insert(command, trim(name)) end
 
     local dir = pane_dir_or_home(ctx.block_id)
-    local path = trim(run_rex_docx({ rex_docx, "new", template, trim(name) }, 15, dir))
+    local path = trim(run_rex_docx(command, 15, dir))
     return open_document(path, ctx.block_id, args.focus)
   end,
 }

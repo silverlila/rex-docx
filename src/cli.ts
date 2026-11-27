@@ -24,16 +24,14 @@ import { agentMessage, findPane, formatPages, formatSelection, readPages, readSe
 import { livePanes, panesDirectory, recordPaneFailure, type Pane } from "./registry.ts";
 import { saveDocument, saveThroughPane } from "./save.ts";
 import { servePreview } from "./serve.ts";
-import { newDocument, templateNames } from "./templates.ts";
+import { newDocument } from "./new-document.ts";
 import { releasesUrl, thisChip, upgrade } from "./upgrade.ts";
 import { documentsDirectory, findWorkspace, workspaceOf, workspacesByLastEdit, type Origin } from "./workspace.ts";
 
 const USAGE = `usage:
-  rex-docx new TEMPLATE [NAME]           start a document named NAME (default TEMPLATE) from a template, in
-                                         a workspace of its own; print its .tsx. Its first save offers to
+  rex-docx new [NAME]                    start a blank document named NAME (default untitled) in a
+                                         workspace of its own; print its .tsx. Its first save offers to
                                          put it in the current directory.
-                                         The templates: ${templateNames().join(", ")}
-  rex-docx templates                     list the templates
   rex-docx convert FILE.docx             write FILE.tsx and its assets/ in FILE.docx's workspace, or resume
                                          the .tsx already there; print the .tsx path
   rex-docx render FILE.tsx [--out PATH]  write the document; print its path. The default is FILE.docx, or
@@ -48,7 +46,7 @@ const USAGE = `usage:
                                          to a new pane
   rex-docx ls [--all]                    list the open document panes: block, file, output, URL. With
                                          --all, list every workspace instead, last edited first: its .tsx,
-                                         the .docx it came from or new:TEMPLATE, where it was last saved
+                                         the .docx it came from or new, where it was last saved
                                          or -, and when it was last edited
   rex-docx documents [DIR]               list the documents to offer for opening, one per line: the
                                          workspaces' first, last edited first, by the .docx each came from
@@ -99,7 +97,6 @@ type OptionName = "out" | "port" | "block" | "focus" | "ask" | "all";
 
 const COMMAND_OPTIONS = {
   new: [],
-  templates: [],
   convert: [],
   render: ["out"],
   serve: ["out", "port"],
@@ -201,8 +198,8 @@ function originLabel(origin: Origin): string {
   switch (origin.kind) {
     case "docx":
       return origin.path;
-    case "template":
-      return `new:${origin.template}`;
+    case "new":
+      return "new";
     default: {
       const unhandled: never = origin;
       throw new Error(`unhandled origin ${JSON.stringify(unhandled)}`);
@@ -345,16 +342,9 @@ async function run(args: readonly string[]): Promise<void> {
     if (values[name] !== undefined && !allowed.includes(name)) throw new UsageError(`${command} takes no --${name}`);
   }
   switch (command) {
-    case "new": {
-      const [template, name] = files;
-      if (template === undefined) throw new UsageError("missing TEMPLATE");
-      atMost(2, files);
-      console.log(newDocument({ template, name, documents: documentsDirectory(), folder: process.cwd() }));
-      return;
-    }
-    case "templates":
-      noArguments(files);
-      console.log(templateNames().join("\n"));
+    case "new":
+      atMost(1, files);
+      console.log(newDocument({ name: files[0], documents: documentsDirectory(), folder: process.cwd() }));
       return;
     case "convert":
       return convert(oneFile(files));

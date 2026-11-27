@@ -133,7 +133,7 @@ describe("rex-docx usage", () => {
     const result = await rexDocx(["--help"], tempDirectory());
 
     expect(result.code).toBe(0);
-    expect(result.stdout).toMatch(/^usage:\n {2}rex-docx new TEMPLATE \[NAME\]/);
+    expect(result.stdout).toMatch(/^usage:\n {2}rex-docx new \[NAME\]/);
   });
 
   it("prints usage to stderr and exits 2 with no arguments", async () => {

@@ -9,7 +9,7 @@ rex-docx keeps a Word document as a react-docx module, `<stem>.tsx`. A pane in R
 shows it as Word would print it and redraws within about a second of every save to the `.tsx`. Each
 render that succeeds writes the `.docx` again.
 
-**Where documents live**: a document rex-docx converts or starts from a template lives in a workspace
+**Where documents live**: a document rex-docx converts or starts lives in a workspace
 of its own, `~/.local/state/rex-docx/documents/<stem>-<id>/` (under `$XDG_STATE_HOME` when that is
 set), holding `<stem>.tsx`, its images under `assets/`, and the rendered `<stem>.docx`. Nothing is
 written into the person's folder until the document is saved. `open` and `new` print the `.tsx` to edit;
@@ -17,11 +17,11 @@ use that path, and don't look for a `.tsx` beside the `.docx`.
 
 ## Start or open a document
 
-- **A new document**: `rex-docx new TEMPLATE [NAME]` copies a template into a new workspace as
-  `NAME.tsx` (default `TEMPLATE.tsx`) and prints that path. NAME is a name, not a path. Each `new` makes
-  a workspace of its own. `rex-docx templates` lists the templates: `blank`, `invoice`, `letter`,
-  `resume`. Each keeps what changes from one document to the next in a data object at the top of the
-  file, so fill that in first.
+- **A new document**: `rex-docx new [NAME]` starts a blank document (a page with a title) in a new
+  workspace as `NAME.tsx` (default `untitled.tsx`) and prints that path. NAME is a name, not a path.
+  Each `new` makes a workspace of its own. Replace the blank page with the document the person asked
+  for; keeping what changes from one document to the next (names, dates, line items) in a data object
+  at the top of the file makes later edits easy.
 - **An existing `.docx`**: `rex-docx open report.docx` converts it into its workspace as `report.tsx`
   (images under `assets/`), opens a pane beside yours, waits for it to start, and prints the pane's
   block id on the first line and the `.tsx` on the second. Conversion loses some formatting; what it
@@ -30,7 +30,7 @@ use that path, and don't look for a `.tsx` beside the `.docx`.
   converted, `open` still resumes the old edits and says so on stderr: tell the person, and run
   `rex-docx forget report.docx` then `open` again only if they want to start over from the new file,
   since that throws the edits away.
-- **Show a `.tsx`**: `rex-docx open invoice.tsx`. A `.tsx` you name is used where it is. Run `open`
+- **Show a `.tsx`**: `rex-docx open report.tsx`. A `.tsx` you name is used where it is. Run `open`
   on the path `new` printed, so the person sees the document while you work on it.
 - Running `open` again on the same file focuses the pane that already shows it.
 - `open` exits 1 with the reason when the pane cannot start. Read that message; don't retry blindly.
@@ -57,7 +57,7 @@ already up, and `rex-docx text` reads it whenever you need to check.
   than leave a dialog open. The person saves from the pane themselves, with Cmd+S or Docx: Save in Rex's command palette.
 - Without a pane, `rex-docx render report.tsx` writes the `.docx` once and prints its path.
 - **Workspaces**: `rex-docx ls --all` lists every one, tab-separated: the `.tsx`, the `.docx` it came
-  from or `new:TEMPLATE`, where it was last saved or `-`, and when it was last edited. `rex-docx forget
+  from or `new`, where it was last saved or `-`, and when it was last edited. `rex-docx forget
   DOC` (its original `.docx`, its `.tsx` or its directory) removes one, unsaved edits and all, so run it
   only when the person asks; it refuses while a pane shows the document.
 
