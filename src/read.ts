@@ -1,5 +1,5 @@
 /**
- * Reading a document pane: its pages, its selection, and the message Shift+Cmd+E pastes.
+ * Reading a document pane: its pages, its selection, and the message Send Selection to Agent pastes.
  *
  * A C1 control such as U+009B (CSI) can end a terminal paste as ESC [ does, so document text is
  * stripped of control characters before it is pasted into an agent's prompt.

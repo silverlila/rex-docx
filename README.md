@@ -55,7 +55,7 @@ brew install OWNER/tap/rex-docx
 
 Run `rex-docx rex install` again after `brew upgrade`, so Rex runs the new rex-docx.
 
-`rex-docx rex install` sets up Shift+Cmd+D/N/S/E in Rex from the binary alone. It writes the plugin to
+`rex-docx rex install` adds rex-docx's actions to Rex's command palette from the binary alone. It writes the plugin to
 `rex-docx.lua` beside Rex's config file (`$REX_CONFIG`, else `$XDG_CONFIG_HOME/rex/init.lua`, else
 `~/.config/rex/init.lua`), set to run the `rex-docx` that wrote it, and adds a block between
 `-- BEGIN rex-docx` and `-- END rex-docx` to the config file that loads it. It then runs
@@ -124,7 +124,7 @@ To publish a release, set `version` in `package.json` and push a tag `v<version>
 | `rex-docx serve FILE [--port N] [--out PATH]` | Preview FILE live on 127.0.0.1 and print the URL. |
 | `rex-docx text [-b BLOCK]` | Print the document's file name and `.tsx`, then the text the pane shows, page by page. |
 | `rex-docx selection [-b BLOCK]` | Print the tree path of the element the selection starts in, then the selected text. Exits 1 when nothing is selected. |
-| `rex-docx quote [-b BLOCK]` | Print the selection as Shift+Cmd+E pastes it into an agent's prompt. |
+| `rex-docx quote [-b BLOCK]` | Print the selection as Send Selection to Agent pastes it into an agent's prompt. |
 | `rex-docx save [PATH] [--ask] [-b BLOCK]` | Save the pane's `.docx` and print where it went. With PATH, copy it there without asking, or into the directory PATH as `<stem>.docx`, or `<stem> (1).docx` when that name is taken. Without, write it to where it was last saved, or, before the first save or with `--ask`, to where the user chooses in the save dialog over the pane. A cancelled dialog writes nothing, prints nothing on stdout, and exits 0. A document in a workspace records where it was saved; a `.tsx` outside one does not, so each save of it without PATH asks. |
 | `rex-docx eval EXPR [-b BLOCK]` | Evaluate a JavaScript expression in the pane's page and print its value as JSON. |
 | `rex-docx agent skill` | Print the skill that teaches a coding agent to use rex-docx (`skills/rex-docx/SKILL.md`, built into the binary). |
@@ -137,13 +137,23 @@ To publish a release, set `version` in `package.json` and push a tag `v<version>
 
 The commands that read a pane take the pane given by `-b`, or else the only document pane in `$REX_SESSION`.
 
-In Rex, **Shift+Cmd+D** asks for a file, relative to the focused pane's directory, and opens it in a pane
-beside it. Closing the pane stops its server and its window. **Shift+Cmd+E**, in a document pane, pastes the
-selected text into the coding agent's prompt, with the `.tsx` it comes from and where it starts.
-**Shift+Cmd+S**, in a document pane, saves its `.docx`: the first time where you choose in the save
-dialog, then to the same file. **Docx: Save As…** in the palette always asks. **Shift+Cmd+N** asks for a
-template and a name, creates the document in a new workspace, and opens it; its first save starts in the
-focused pane's folder.
+In Rex, rex-docx's actions are in the command palette (Shift+Cmd+P), under **Docx**. It binds no keys of
+its own in Rex, which keeps Rex's shortcuts and other plugins' as they are.
+
+- **Docx: Open Document…** offers the recent documents and those in and under the focused pane's folder,
+  or takes a path, and opens the one chosen in a pane beside it. Closing the pane stops its server and
+  its window.
+- **Docx: New Document…** asks for a template and a name, creates the document in a new workspace, and
+  opens it; its first save starts in the focused pane's folder.
+- **Docx: Save** saves the document pane's `.docx`: the first time where you choose in the save dialog,
+  then to the same file. **Docx: Save As…** always asks.
+- **Docx: Send Selection to Agent** pastes the text selected in the document pane into the coding
+  agent's prompt, with the `.tsx` it comes from and where it starts.
+
+While a document pane is focused, its window has keys of its own: **Cmd+S** saves, **Shift+Cmd+S** saves
+as, **Shift+Cmd+E** sends the selection to the agent, **Cmd+=**, **Cmd+−** and **Cmd+0** zoom, and
+**Shift+Cmd+P** opens Rex's command palette. To give a palette action a key in Rex itself, bind it in
+Rex's config file, as `rex.bind("ctrl+cmd+d", "docx_open")`.
 
 ## For agents
 
@@ -177,8 +187,8 @@ In short:
 - `rex-docx ls` shows which documents are open, and where each one's output goes.
 - **`rex-docx text` shows what the user sees**: the text of each page as the pane draws it, and the error
   bar's message when the last edit failed to render. Run it after an edit to check the result.
-- **A selection arrives as a quote.** When the user selects text in the pane and presses Shift+Cmd+E, your
-  prompt receives
+- **A selection arrives as a quote.** When the user selects text in the pane and sends it (Shift+Cmd+E in
+  the pane), your prompt receives
 
   ```
   From "resume.docx" </path/to/resume.tsx> at 0.2.1:

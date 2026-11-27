@@ -899,7 +899,7 @@ final class Preview: NSObject, WKNavigationDelegate {
     }
 
 
-    static let reserved: Set<Chord> = Set(["cmd+c", "cmd+a", "cmd+w", "cmd+q"].compactMap(Chord.init))
+    static let reserved: Set<Chord> = Set(["cmd+c", "cmd+a", "cmd+w", "cmd+q", "cmd+s", "shift+cmd+s", "shift+cmd+e"].compactMap(Chord.init))
 
     func loadBindings() {
         let session = session
@@ -947,6 +947,13 @@ final class Preview: NSObject, WKNavigationDelegate {
     }
 
     static let agent = ProcessInfo.processInfo.environment["REX_DOCX_BESIDE"].flatMap { $0.isEmpty ? nil : $0 }
+
+    @objc func save() { run("docx_save") }
+    @objc func saveAs() { run("docx_save_as") }
+    @objc func sendSelection() { run("docx_send") }
+    @objc func commandPalette() { run("client.palette.toggle") }
+
+    func run(_ action: String) { perform(Binding(keys: [], action: action, args: nil)) }
 
     func perform(_ binding: Binding) {
         forwardedAt = Date()
@@ -1011,18 +1018,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             holder.submenu = menu
             main.addItem(holder)
         }
-        func item(_ title: String, _ action: Selector, _ key: String, target: AnyObject? = nil) -> NSMenuItem {
+        func item(_ title: String, _ action: Selector, _ key: String, shift: Bool = false, target: AnyObject? = nil) -> NSMenuItem {
             let entry = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            entry.keyEquivalentModifierMask = shift ? [.command, .shift] : [.command]
             entry.target = target
             return entry
         }
         submenu("rex-docx", [
+            item("Command Palette…", #selector(Preview.commandPalette), "p", shift: true, target: preview),
             item("Close Pane", #selector(Preview.closePane), "w", target: preview),
             item("Quit", #selector(Preview.closePane), "q", target: preview),
+        ])
+        submenu("File", [
+            item("Save", #selector(Preview.save), "s", target: preview),
+            item("Save As…", #selector(Preview.saveAs), "s", shift: true, target: preview),
         ])
         submenu("Edit", [
             item("Copy", #selector(NSText.copy(_:)), "c"),
             item("Select All", #selector(NSText.selectAll(_:)), "a"),
+            item("Send Selection to Agent", #selector(Preview.sendSelection), "e", shift: true, target: preview),
         ])
         submenu("View", [
             item("Zoom In", #selector(Preview.zoomIn), "=", target: preview),

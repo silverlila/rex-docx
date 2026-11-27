@@ -1,4 +1,8 @@
--- Word documents in Rex panes: the actions and keys rex-docx adds to Rex.
+-- Word documents in Rex panes: the actions rex-docx adds to Rex's command palette, as "Docx: …".
+--
+-- It binds no keys, since Rex hosts other apps and ships with its own; a document pane's window has
+-- its own keys for saving and sending a selection. To give an action a key, bind it in init.lua:
+-- rex.bind("ctrl+cmd+d", "docx_open").
 --
 -- Rex runs actions with a bare environment, so rex-docx runs in a login shell, which gives it the
 -- environment a pane's command gets. Rex has no notice an action can show, so a warning the person
@@ -236,7 +240,3 @@ rex.action{
   end,
 }
 
-rex.bind("shift+cmd+d", "docx_open")
-rex.bind("shift+cmd+e", "docx_send")
-rex.bind("shift+cmd+s", "docx_save")
-rex.bind("shift+cmd+n", "docx_new")

@@ -54,7 +54,7 @@ already up, and `rex-docx text` reads it whenever you need to check.
   `.docx` to PATH (or into the directory PATH, beside any file of the same name), asking nothing, and
   prints where it went. The workspace remembers that path, and `rex-docx save` with no PATH writes there
   again; before any save, it shows the person the save dialog and waits for them, so give a PATH rather
-  than leave a dialog open. The person saves with Shift+Cmd+S themselves.
+  than leave a dialog open. The person saves from the pane themselves, with Cmd+S or Docx: Save in Rex's command palette.
 - Without a pane, `rex-docx render report.tsx` writes the `.docx` once and prints its path.
 - **Workspaces**: `rex-docx ls --all` lists every one, tab-separated: the `.tsx`, the `.docx` it came
   from or `new:TEMPLATE`, where it was last saved or `-`, and when it was last edited. `rex-docx forget
@@ -138,7 +138,8 @@ The reading commands use the only document pane in this Rex session; with severa
 
 ## Quotes from the pane
 
-When the person selects text in the pane and presses Shift+Cmd+E, your prompt receives:
+When the person selects text in the pane and sends it (Shift+Cmd+E in the pane, or Docx: Send Selection to
+Agent in Rex's command palette), your prompt receives:
 
 ```
 From "resume.docx" </path/to/resume.tsx> at 0.2.1:

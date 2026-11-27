@@ -61,7 +61,7 @@ everything it needs inside it.
    mv rex-docx ~/.local/bin/
    \`\`\`
 
-2. Set up its keys in Rex, Shift+Cmd+D/N/S/E. The plugin runs the \`rex-docx\` that installed it, so
+2. Add its actions to Rex's command palette, under Docx. The plugin runs the \`rex-docx\` that installed it, so
    run this after moving it:
 
    \`\`\`sh

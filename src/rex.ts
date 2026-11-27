@@ -2,7 +2,7 @@
  * The calls rex-docx makes to Rex, through the `rex` CLI.
  *
  * Rex puts its CLI on the PATH of its terminals but not of the actions it runs, so `rex-docx open` from
- * the Shift+Cmd+D action finds `rex` where Rex installs it. `rex split` passes no variables of its own,
+ * the Docx: Open Document… action finds `rex` where Rex installs it. `rex split` passes no variables of its own,
  * so a pane's command sets `REX_DOCX_BESIDE` through `env`. Newer Rex versions set only `REX_BLOCK` in a
  * pane, not `REX_SESSION`, so the session is asked of `rex whoami`.
  */

@@ -76,7 +76,7 @@ const USAGE = `usage:
   rex-docx agent setup                   install the skill for each coding agent found here (Claude Code in
                                          ~/.claude, Codex in ~/.codex), leaving alone a copy rex-docx did not
                                          write or that was edited since; print what it did for each
-  rex-docx rex install                   set up Shift+Cmd+D/N/S/E in Rex: write the plugin beside Rex's
+  rex-docx rex install                   add the Docx actions to Rex's palette: write the plugin beside Rex's
                                          config file, running this rex-docx, and a block in that file that
                                          loads it; check the config, putting it back if Rex finds errors,
                                          and reload it; print what changed

@@ -8,7 +8,7 @@ const PLUGIN: string = pluginSource();
 
 const PROGRAM_LINE = 'local rex_docx = "rex-docx"';
 
-const BLOCK = `-- BEGIN rex-docx: Word document panes (Shift+Cmd+D, N, S, E). \`rex-docx rex uninstall\` removes this block.
+const BLOCK = `-- BEGIN rex-docx: Word document panes (Docx: … in the command palette). \`rex-docx rex uninstall\` removes this block.
 require("rex-docx")
 -- END rex-docx
 `;

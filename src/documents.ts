@@ -1,5 +1,5 @@
 /**
- * What the Shift+Cmd+D picker offers: the workspaces, then the .docx and react-docx .tsx files in and
+ * What Docx: Open Document… offers: the workspaces, then the .docx and react-docx .tsx files in and
  * two folders under the pane's folder.
  *
  * macOS asks the person before Rex reads ~/Desktop, Documents, Downloads, Library, Movies, Music and

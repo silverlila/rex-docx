@@ -7,7 +7,7 @@ import { rexDocx, tempDirectory } from "./support/files.ts";
 const PLUGIN_SOURCE = fileURLToPath(new URL("../rex/docx.lua", import.meta.url));
 const BIN = fileURLToPath(new URL("../bin/rex-docx", import.meta.url));
 
-const BLOCK = `-- BEGIN rex-docx: Word document panes (Shift+Cmd+D, N, S, E). \`rex-docx rex uninstall\` removes this block.
+const BLOCK = `-- BEGIN rex-docx: Word document panes (Docx: … in the command palette). \`rex-docx rex uninstall\` removes this block.
 require("rex-docx")
 -- END rex-docx
 `;
@@ -95,7 +95,8 @@ describe("rex-docx rex install", () => {
     });
     expect(readFileSync(rex.config, "utf8")).toBe(BLOCK);
     expect(readFileSync(rex.plugin, "utf8")).toBe(pluginRunning(BIN));
-    expect(readFileSync(rex.plugin, "utf8")).toContain('rex.bind("shift+cmd+d", "docx_open")');
+    expect(readFileSync(rex.plugin, "utf8")).toContain('title       = "Docx: Open Document…"');
+    expect(readFileSync(rex.plugin, "utf8")).not.toMatch(/^\s*rex\.bind\(/m);
     expect(rex.calls()).toEqual([`config check --json ${rex.config}`, "config reload"]);
   });
 
