@@ -180,7 +180,7 @@ describe("the save state the page shows", () => {
 
 describe("where the save dialog starts", () => {
   const converted = (dropped: number) => ({
-    origin: { kind: "docx" as const, path: "/Users/me/Documents/report.docx", dropped },
+    origin: { kind: "docx" as const, path: "/Users/me/Documents/report.docx", dropped, fingerprint: null },
     created: "2026-11-27T10:00:00.000Z",
     saved: null,
   });

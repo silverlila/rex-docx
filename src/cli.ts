@@ -1,10 +1,10 @@
-import { realpathSync } from "node:fs";
+import { realpathSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, extname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { renderToBuffer } from "@react-docx/core";
 import { setupAgents, skillText } from "./agent.ts";
-import { convertDocx, formatDiagnostic } from "./convert.ts";
+import { changedOriginalMessage, convertDocx, formatDiagnostic } from "./convert.ts";
 import { packageRepository, packageVersion } from "./embedded.ts" with { type: "macro" };
 import { evaluateInPage } from "./evaluate.ts";
 import { DocumentError, formatDocumentError, loadTree } from "./load.ts";
@@ -18,7 +18,7 @@ import { saveDocument, saveThroughPane } from "./save.ts";
 import { servePreview } from "./serve.ts";
 import { newDocument, templateNames } from "./templates.ts";
 import { releasesUrl, thisChip, upgrade } from "./upgrade.ts";
-import { documentsDirectory, workspaceOf } from "./workspace.ts";
+import { documentsDirectory, findWorkspace, listWorkspaces, workspaceOf, type Origin } from "./workspace.ts";
 
 const USAGE = `usage:
   rex-docx new TEMPLATE [NAME]           start a document named NAME (default TEMPLATE) from a template, in
@@ -38,7 +38,13 @@ const USAGE = `usage:
                                          split one beside BLOCK (default $REX_BLOCK) and wait for it to
                                          start; print its block, then the .tsx to edit. --focus moves focus
                                          to a new pane
-  rex-docx ls                            list the open document panes: block, file, output, URL
+  rex-docx ls [--all]                    list the open document panes: block, file, output, URL. With
+                                         --all, list every workspace instead, last edited first: its .tsx,
+                                         the .docx it came from or new:TEMPLATE, where it was last saved
+                                         or -, and when it was last edited
+  rex-docx forget DOC                    remove the workspace of DOC, named by its original .docx, its .tsx
+                                         or its directory, unsaved edits and all; print its directory.
+                                         Refuses while a pane shows it
   rex-docx pane FILE                     what an open pane runs: serve FILE and show it in a WebKit window
                                          over this Rex pane
   rex-docx text [-b BLOCK]               print the document's file name and module, then its text by page
@@ -66,14 +72,15 @@ const USAGE = `usage:
 
 Converted and new documents live in workspaces under $XDG_STATE_HOME/rex-docx/documents (by default
 ~/.local/state/rex-docx/documents): the .tsx, its assets/, the .docx it renders to, and where it was
-last saved. A .tsx given as FILE is used where it is.
+last saved. A .tsx given as FILE is used where it is. Nothing removes a workspace but forget; opening
+a .docx that changed since it was converted resumes its workspace, and says so on stderr.
 The pane is -b BLOCK, or else the only document pane in $REX_SESSION.
   rex-docx --help                        print this help
   rex-docx --version                     print rex-docx's version`;
 
 class UsageError extends Error {}
 
-type OptionName = "out" | "port" | "block" | "focus" | "ask";
+type OptionName = "out" | "port" | "block" | "focus" | "ask" | "all";
 
 /** The options each command takes; any other given to it is a usage error. */
 const COMMAND_OPTIONS = {
@@ -83,7 +90,8 @@ const COMMAND_OPTIONS = {
   render: ["out"],
   serve: ["out", "port"],
   open: ["block", "focus"],
-  ls: [],
+  ls: ["all"],
+  forget: [],
   pane: [],
   text: ["block"],
   selection: ["block"],
@@ -101,12 +109,14 @@ function isCommand(name: string): name is Command {
   return Object.hasOwn(COMMAND_OPTIONS, name);
 }
 
-/** Converts the .docx into its workspace, printing what the conversion could not keep to stderr, and
- *  returns the .tsx. */
+/** Converts the .docx into its workspace, printing what the conversion could not keep to stderr, or
+ *  resumes it, printing there when the .docx changed since; and returns the .tsx. */
 function moduleOf(docx: string): string {
   const conversion = convertDocx({ documents: documentsDirectory(), docx });
   if (conversion.kind === "converted") {
     for (const diagnostic of conversion.diagnostics) console.error(formatDiagnostic(docx, diagnostic));
+  } else if (conversion.originalChanged) {
+    console.error(changedOriginalMessage(docx));
   }
   return conversion.tsx;
 }
@@ -171,6 +181,41 @@ function ls(): void {
   for (const pane of livePanes(panesDirectory())) {
     console.log([pane.rex?.block ?? "-", pane.file, pane.out, pane.url].join("\t"));
   }
+}
+
+/** Last edited first. A workspace whose conversion stopped before writing its .tsx was never edited. */
+function lsAll(): void {
+  const listed = listWorkspaces(documentsDirectory()).map((entry) => ({ entry, edited: statSync(entry.tsx, { throwIfNoEntry: false })?.mtime ?? null }));
+  listed.sort((a, b) => (b.edited?.getTime() ?? 0) - (a.edited?.getTime() ?? 0));
+  for (const { entry, edited } of listed) {
+    console.log([entry.tsx, originLabel(entry.workspace.origin), entry.workspace.saved?.path ?? "-", edited?.toISOString() ?? "-"].join("\t"));
+  }
+}
+
+function originLabel(origin: Origin): string {
+  switch (origin.kind) {
+    case "docx":
+      return origin.path;
+    case "template":
+      return `new:${origin.template}`;
+    default: {
+      const unhandled: never = origin;
+      throw new Error(`unhandled origin ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
+/** Unsaved edits do not stop it: the user asked, and `ls --all` showed them where it was saved. */
+function forget(name: string): void {
+  const found = findWorkspace({ documents: documentsDirectory(), name });
+  if (found === null) throw new Error(`${name}: no workspace holds this document`);
+  const pane = livePanes(panesDirectory()).find((entry) => entry.tsx === found.tsx);
+  if (pane !== undefined) {
+    const where = pane.rex === null ? `the pane with pid ${pane.pid}` : `the pane ${pane.rex.block}`;
+    throw new Error(`${name}: ${where} shows this document; close it first`);
+  }
+  rmSync(found.directory, { recursive: true });
+  console.log(found.directory);
 }
 
 /** The pane `-b` names, or the only one in this Rex session. */
@@ -282,6 +327,7 @@ async function run(args: readonly string[]): Promise<void> {
       block: { type: "string", short: "b" },
       focus: { type: "boolean" },
       ask: { type: "boolean" },
+      all: { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean" },
     },
@@ -298,7 +344,7 @@ async function run(args: readonly string[]): Promise<void> {
   if (command === undefined) throw new UsageError("missing command");
   if (!isCommand(command)) throw new UsageError(`unknown command ${command}`);
   const allowed: readonly OptionName[] = COMMAND_OPTIONS[command];
-  for (const name of ["out", "port", "block", "focus", "ask"] as const) {
+  for (const name of ["out", "port", "block", "focus", "ask", "all"] as const) {
     if (values[name] !== undefined && !allowed.includes(name)) throw new UsageError(`${command} takes no --${name}`);
   }
   switch (command) {
@@ -325,7 +371,9 @@ async function run(args: readonly string[]): Promise<void> {
       return pane(oneFile(files));
     case "ls":
       noArguments(files);
-      return ls();
+      return values.all === true ? lsAll() : ls();
+    case "forget":
+      return forget(oneFile(files, "DOC"));
     case "text":
       noArguments(files);
       return text(values.block);

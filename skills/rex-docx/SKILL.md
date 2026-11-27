@@ -26,7 +26,10 @@ use that path, and don't look for a `.tsx` beside the `.docx`.
   (images under `assets/`), opens a pane beside yours, waits for it to start, and prints the pane's
   block id on the first line and the `.tsx` on the second. Conversion loses some formatting; what it
   could not keep is printed to stderr, so tell the person. Opening the same file again resumes its
-  workspace, edits and all, instead of converting again.
+  workspace, edits and all, instead of converting again. When the `.docx` changed since it was
+  converted, `open` still resumes the old edits and says so on stderr: tell the person, and run
+  `rex-docx forget report.docx` then `open` again only if they want to start over from the new file,
+  since that throws the edits away.
 - **Show a `.tsx`**: `rex-docx open invoice.tsx`. A `.tsx` you name is used where it is. Run `open`
   on the path `new` printed, so the person sees the document while you work on it.
 - Running `open` again on the same file focuses the pane that already shows it.
@@ -53,6 +56,10 @@ already up, and `rex-docx text` reads it whenever you need to check.
   again; before any save, it shows the person the save dialog and waits for them, so give a PATH rather
   than leave a dialog open. The person saves with Shift+Cmd+S themselves.
 - Without a pane, `rex-docx render report.tsx` writes the `.docx` once and prints its path.
+- **Workspaces**: `rex-docx ls --all` lists every one, tab-separated: the `.tsx`, the `.docx` it came
+  from or `new:TEMPLATE`, where it was last saved or `-`, and when it was last edited. `rex-docx forget
+  DOC` (its original `.docx`, its `.tsx` or its directory) removes one, unsaved edits and all, so run it
+  only when the person asks; it refuses while a pane shows the document.
 
 ## The react-docx API
 

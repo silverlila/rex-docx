@@ -14,6 +14,14 @@ under `assets/`, the rendered `<stem>.docx`, and `workspace.json`, which records
 from and where it was last saved. Opening the same `.docx` again resumes its workspace and the edits in
 it. A `.tsx` you name yourself is used where it is.
 
+When the `.docx` has changed since it was converted (saved from Word, say), opening it still resumes
+the workspace, so the edits are never thrown away, and says on stderr, and in Rex, that it changed and
+how to start over from the new file: `rex-docx forget report.docx`, then open it again. A save from
+rex-docx over the original is no such change.
+
+Nothing deletes a workspace on its own. `rex-docx ls --all` lists them, and `rex-docx forget` removes
+one.
+
 The document lands in your folder when you save it. The first save shows the macOS save dialog over the
 pane, starting at the `.docx` a converted document came from, or in the folder a new one was started
 in; when the conversion dropped something, the dialog says so, in case you are replacing the original.
@@ -109,6 +117,8 @@ To publish a release, set `version` in `package.json` and push a tag `v<version>
 | `rex-docx templates` | List the templates. |
 | `rex-docx open FILE [-b BLOCK] [--focus]` | Show FILE (`.docx` or `.tsx`) in a Rex pane: focus the pane already showing it, or split a new one beside BLOCK (default `$REX_BLOCK`), without taking focus unless `--focus`. A `.docx` is converted into its workspace first, or its workspace resumed, and what the conversion could not keep is printed to stderr. Waits for a new pane to start and prints its block id, then the `.tsx` to edit, or exits 1 with the pane's error. |
 | `rex-docx ls` | List the open document panes, one per line: block, file, output, URL. |
+| `rex-docx ls --all` | List every workspace, last edited first, one per line, tab-separated: its `.tsx`, the `.docx` it was converted from or `new:TEMPLATE`, where it was last saved or `-`, and when its `.tsx` was last edited (ISO 8601). |
+| `rex-docx forget DOC` | Remove a workspace, named by its original `.docx` (even one since moved or deleted), its `.tsx`, or its directory, and print the directory removed. Edits never saved are removed with it. Exits 1, removing nothing, while a pane shows the document, or when no workspace holds DOC. |
 | `rex-docx convert FILE.docx` | Write `FILE.tsx` and its images under `assets/` in the `.docx`'s workspace; print the `.tsx` path. A `.tsx` already there is kept. |
 | `rex-docx render FILE.tsx [--out PATH]` | Write the document, by default `FILE.docx` as above; print its path. |
 | `rex-docx serve FILE [--port N] [--out PATH]` | Preview FILE live on 127.0.0.1 and print the URL. |

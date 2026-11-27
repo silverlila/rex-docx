@@ -6,12 +6,14 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { basename, dirname, join } from "node:path";
 import { componentName, printJsx } from "@react-docx/core/codegen";
 import { NotADocxError, readDocx, type Diagnostic } from "@react-docx/core/reader";
-import { docxModule, startWorkspace } from "./workspace.ts";
+import { docxModule, fingerprint, originalChanged, startWorkspace } from "./workspace.ts";
 
 const DOCX = /\.docx$/i;
 
+/** A resumed conversion says whether the .docx changed since it was converted, since the module still
+ *  holds the edits made to the old one. */
 export type Conversion =
-  | { readonly kind: "resumed"; readonly tsx: string }
+  | { readonly kind: "resumed"; readonly tsx: string; readonly originalChanged: boolean }
   | { readonly kind: "converted"; readonly tsx: string; readonly diagnostics: readonly Diagnostic[] };
 
 /** The module the .docx at `docx` is converted to, in the documents directory `documents`. */
@@ -23,12 +25,13 @@ export function modulePath({ documents, docx }: { readonly documents: string; re
 /** The module is written last, so a conversion that stops part way is done again the next time. */
 export function convertDocx({ documents, docx }: { readonly documents: string; readonly docx: string }): Conversion {
   const tsx = modulePath({ documents, docx });
-  if (existsSync(tsx)) return { kind: "resumed", tsx };
+  if (existsSync(tsx)) return { kind: "resumed", tsx, originalChanged: originalChanged(tsx) };
 
+  const original = fingerprint(docx);
   const { document, diagnostics } = read(docx);
   const module = printJsx(document, { componentName: componentName(basename(docx)) });
   const dropped = diagnostics.filter((diagnostic) => diagnostic.kind === "dropped").length;
-  startWorkspace({ tsx, origin: { kind: "docx", path: realpathSync(docx), dropped } });
+  startWorkspace({ tsx, origin: { kind: "docx", path: realpathSync(docx), dropped, fingerprint: original } });
   for (const asset of module.assets) {
     const path = join(dirname(tsx), asset.path);
     mkdirSync(dirname(path), { recursive: true });
@@ -45,6 +48,17 @@ function read(docx: string): ReturnType<typeof readDocx> {
     if (error instanceof NotADocxError) throw new Error(`${docx}: not a Word document (${error.message})`);
     throw error;
   }
+}
+
+/** The line for stderr when the .docx changed since it was converted: its workspace is resumed, edits
+ *  and all, and forgetting the workspace is how to start over. */
+export function changedOriginalMessage(docx: string): string {
+  return `rex-docx: ${docx} changed since it was converted; this keeps the edits made before. To start over from the new file, run rex-docx forget ${shellWord(docx)} and open it again`;
+}
+
+/** The path as one shell word, quoted only when it needs to be, so the command can be pasted. */
+function shellWord(path: string): string {
+  return /^[\w@%+=:,./-]+$/.test(path) ? path : `'${path.replaceAll("'", `'\\''`)}'`;
 }
 
 /** One line per diagnostic, for stderr. */

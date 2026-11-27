@@ -10,6 +10,8 @@
 -- user chooses in the save dialog, then to the same file. Docx: Save As…
 -- always asks.
 -- Shift+Cmd+N starts a document from a template and opens it.
+-- Opening a .docx that changed since it was converted resumes the edits made
+-- before, and says so, with how to start over from the new file.
 -- rex-docx keeps a converted or new document's .tsx, images and output in a
 -- workspace of its own, so neither writes anything into the pane's folder
 -- until the user saves it there.
@@ -31,7 +33,7 @@ local function pane_dir(block_id)
 end
 
 -- Runs rex-docx in `dir` (default wherever Rex runs actions) and returns its
--- stdout, or raises its error. Actions run with a bare environment, so rex-docx
+-- stdout and stderr, or raises its error. Actions run with a bare environment, so rex-docx
 -- runs in a login shell, which gives it the environment a pane's command gets.
 local function run_rex_docx(command, timeout, dir)
   local shell = os.getenv("SHELL") or "/bin/sh"
@@ -41,7 +43,7 @@ local function run_rex_docx(command, timeout, dir)
   local r, err = rex.exec(argv, { timeout = timeout })
   if r == nil then error(err, 0) end
   if not r.ok then error((r.stderr:gsub("%s+$", "")), 0) end
-  return r.stdout
+  return r.stdout, r.stderr
 end
 
 local function absolute(path, block_id)
@@ -54,6 +56,19 @@ end
 
 local function trim(text) return (text:gsub("^%s+", ""):gsub("%s+$", "")) end
 
+-- What rex-docx says about itself on stderr while succeeding, such as a .docx
+-- that changed since it was converted: its `rex-docx: ` lines, without that
+-- prefix. Every other line names a file, as what a conversion dropped does.
+local function warnings(stderr)
+  local found = {}
+  for line in stderr:gmatch("[^\n]+") do
+    local warning = line:match("^rex%-docx: (.*)")
+    if warning then table.insert(found, warning) end
+  end
+  if #found == 0 then return nil end
+  return table.concat(found, "\n")
+end
+
 -- Shows the document in a pane beside the focused one. `rex-docx open` reuses
 -- a pane already showing it, waits for a new one to start, and fails with the
 -- pane's own error when it can't. It prints the pane's block, then the .tsx.
@@ -64,8 +79,9 @@ local function open_document(path, block_id, focus)
     table.insert(command, block_id)
   end
   if focus ~= false then table.insert(command, "--focus") end
-  local block, tsx = run_rex_docx(command, 45):match("^([^\n]*)\n([^\n]*)")
-  return { block_id = trim(block), path = path, tsx = tsx }
+  local stdout, stderr = run_rex_docx(command, 45)
+  local block, tsx = stdout:match("^([^\n]*)\n([^\n]*)")
+  return { block_id = trim(block), path = path, tsx = tsx, warning = warnings(stderr) }
 end
 
 rex.action{
@@ -78,7 +94,14 @@ rex.action{
   run         = function(ctx, args)
     local input = args.path or rex.ui.input{ title = "Open document", placeholder = "report.docx or report.tsx" }
     if input == nil or input:match("^%s*$") then return end
-    return open_document(absolute(trim(input), ctx.block_id), ctx.block_id, args.focus)
+    local opened = open_document(absolute(trim(input), ctx.block_id), ctx.block_id, args.focus)
+    -- Rex has no notice an action can show, so the person who typed the path
+    -- reads the warning as a pick with one answer; a caller that passed the
+    -- path gets it in the result instead of a question nobody may answer.
+    if opened.warning and args.path == nil then
+      rex.ui.pick{ title = opened.warning, items = { { id = "ok", title = "OK" } } }
+    end
+    return opened
   end,
 }
 
