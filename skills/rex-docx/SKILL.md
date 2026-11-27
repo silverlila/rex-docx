@@ -44,6 +44,71 @@ already up, and `rex-docx text` reads it whenever you need to check.
   (default `~/Downloads`) without replacing a file there, and prints where it went.
 - Without a pane, `rex-docx render report.tsx` writes the `.docx` once and prints its path.
 
+## The react-docx API
+
+Every component takes the options of the docx.js class of the same name as props
+([docx.js.org](https://docx.js.org)). Wherever docx.js has an enum, its string value works:
+`alignment="center"`, not `AlignmentType.CENTER`.
+
+**Imports**: a document can import `react`, `@react-docx/core` and Node's built-ins (`node:fs`), and
+nothing else. `docx` itself does not resolve, so write enum values as strings.
+
+**Where things go**: runs and breaks (`TextRun`, `ImageRun`, `Break`, `PageBreak`, `ColumnBreak`,
+`Tab`, `ExternalHyperlink`, `Footnote`) belong inside a `Paragraph`, never directly in a `Section`,
+`Header`, `Footer` or `TableCell`. A `Header` or `Footer` goes directly inside a `Section` and applies to
+that section's pages. A misplaced element fails the render with its place in the tree, such as
+`Document > Section[0] > PageBreak[0]: <PageBreak> is not allowed in <Section>`.
+
+**Units**
+
+| Value | Unit |
+| --- | --- |
+| `TextRun` `size` | half-points: `24` is 12 pt |
+| `TextRun` `characterSpacing` | twentieths of a point |
+| `spacing.before`/`after`, `indent`, page `margin`, `column.space`, cell `margins`, `columnWidths`, `tabStops` positions | twips: `1440` is 1 inch, `20` is 1 pt |
+| `spacing.line` | 240ths of a line: `240` single, `360` 1.5 lines (with `lineRule: "exact"`, twips) |
+| border `size` | eighths of a point; `space` in points |
+| `ImageRun` `transformation` | pixels |
+| `ImageRun` `floating` offsets and `margins` | EMU: `914400` is 1 inch, `12700` is 1 pt |
+| colours | six hex digits, no `#`: `"C2553A"` |
+| page `size` | twips: Letter `12240 × 15840`, A4 `11906 × 16838` |
+
+**Props you will reach for**
+
+- `Document`: `title`, `creator`, `description`, `styles` (`{ default: { document: { run: { font, size,
+  color }, paragraph: { spacing } } }, paragraphStyles: [...] }`), `numbering`.
+- `Section`: `properties={{ page: { size, margin }, type, column, titlePage }}`. `type` is
+  `"continuous"` (carry on on the same page), `"nextPage"`, `"evenPage"` or `"oddPage"`. Two columns:
+  `column: { count: 2, space: 720 }`, with `<Paragraph><ColumnBreak /></Paragraph>` to jump to the next.
+  With `titlePage`, a `<Header type="first">` or `<Footer type="first">` replaces the default on the
+  first page.
+- `Paragraph`: `alignment` (`"left"`, `"center"`, `"right"`, `"both"` for justified), `spacing={{ before,
+  after, line }}`, `indent={{ left, right, firstLine, hanging }}`, `heading` (`"Title"`, `"Heading1"` to
+  `"Heading6"`), `style` (a style id; not together with `heading`, which fails the render), `border={{ top, bottom, left, right }}`, `shading`, `keepNext`,
+  `keepLines`, `pageBreakBefore`, `tabStops={[{ type: "right", position: 9360 }]}`.
+- `TextRun`: the text as children or `text`; `bold`, `italics`, `underline={{ type: "single" }}`,
+  `strike`, `color`, `size`, `font`, `highlight` (`"yellow"`, …), `allCaps`, `smallCaps`,
+  `characterSpacing`, `superScript`, `subScript`.
+- `Table`: `width={{ size: 100, type: "pct" }}`, `columnWidths`, `borders={{ top, bottom, left, right,
+  insideHorizontal, insideVertical }}`. `TableRow`: `tableHeader` (repeats on each page), `cantSplit`.
+  `TableCell`: `width`, `shading`, `margins={{ top, bottom, left, right }}`, `verticalAlign` (`"top"`,
+  `"center"`, `"bottom"`), `columnSpan`, `rowSpan`, `borders`.
+- A border: `{ style: "single", size: 6, color: "D8CBB8", space: 4 }`; the styles include `"double"`,
+  `"dashed"`, `"dotted"` and `"none"`. Shading: `{ type: "clear", fill: "F6F1EA" }`.
+- `ImageRun`: `type` (`"png"`, `"jpg"`, `"gif"`, `"bmp"`), `data` (bytes:
+  `readFileSync(new URL("./assets/logo.png", import.meta.url))`), `transformation={{ width, height }}`,
+  and `floating={{ horizontalPosition: { relative: "column", align: "right" }, verticalPosition: {
+  relative: "paragraph", offset: 0 }, wrap: { type: 1, side: "bothSides" }, margins }}` to wrap text
+  round it.
+- `List` (`type="bullet"` or `"numbered"`) holds `ListItem`s, which take `Paragraph`'s props. Nest a
+  `List` inside a `ListItem` for the next level.
+- `ExternalHyperlink link="https://…"` wraps `TextRun`s. `Break` is a line break within a paragraph.
+- Page numbers: the strings `"CURRENT"` and `"TOTAL_PAGES"` among a `TextRun`'s children become Word
+  fields: `<TextRun>{["Page ", "CURRENT", " of ", "TOTAL_PAGES"]}</TextRun>`.
+
+The pane lays out lines and pages with the browser's text layout, so a page can end a line or two
+earlier or later than in Word, and a font this Mac lacks falls back to another.
+
 ## Check an edit
 
 Run `rex-docx text` after an edit. It prints the document's file name and `.tsx`, then the text of
