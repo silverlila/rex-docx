@@ -7,7 +7,6 @@ setDefaultTimeout(30_000);
 
 const REACT_DOCX = 'import { Document } from "@react-docx/core";\nexport default () => <Document />;\n';
 
-/** Folders a test made unreadable, given back their permissions so the temp directory can be removed. */
 const locked: string[] = [];
 const opened: OpenPane[] = [];
 afterEach(async () => {
@@ -15,10 +14,8 @@ afterEach(async () => {
   await Promise.all(opened.splice(0).map((pane) => pane.stop()));
 });
 
-/** Root reads what chmod 000 locks away, so a test of an unreadable file proves nothing as root. */
 const asRoot = process.getuid?.() === 0;
 
-/** Writes `text` at `path` under `folder`, making its folders, last modified at `modified`. */
 function file(folder: string, path: string, { text = "", modified = new Date("2030-01-01T00:00:00Z") } = {}): string {
   const full = join(folder, path);
   mkdirSync(dirname(full), { recursive: true });

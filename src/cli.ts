@@ -1,4 +1,11 @@
-import { realpathSync, rmSync, statSync } from "node:fs";
+/**
+ * The rex-docx command line.
+ *
+ * Bun serves a compiled binary's modules from `/$bunfs/`, and `Bun.main` starts with it only there,
+ * which is how this program tells whether it is the compiled binary or bin/rex-docx run from source.
+ */
+
+import { realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, extname, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -19,7 +26,7 @@ import { saveDocument, saveThroughPane } from "./save.ts";
 import { servePreview } from "./serve.ts";
 import { newDocument, templateNames } from "./templates.ts";
 import { releasesUrl, thisChip, upgrade } from "./upgrade.ts";
-import { documentsDirectory, findWorkspace, listWorkspaces, workspaceOf, type Origin } from "./workspace.ts";
+import { documentsDirectory, findWorkspace, workspaceOf, workspacesByLastEdit, type Origin } from "./workspace.ts";
 
 const USAGE = `usage:
   rex-docx new TEMPLATE [NAME]           start a document named NAME (default TEMPLATE) from a template, in
@@ -90,7 +97,6 @@ class UsageError extends Error {}
 
 type OptionName = "out" | "port" | "block" | "focus" | "ask" | "all";
 
-/** The options each command takes; any other given to it is a usage error. */
 const COMMAND_OPTIONS = {
   new: [],
   templates: [],
@@ -118,8 +124,6 @@ function isCommand(name: string): name is Command {
   return Object.hasOwn(COMMAND_OPTIONS, name);
 }
 
-/** Converts the .docx into its workspace, printing what the conversion could not keep to stderr, or
- *  resumes it, printing there when the .docx changed since; and returns the .tsx. */
 function moduleOf(docx: string): string {
   const conversion = convertDocx({ documents: documentsDirectory(), docx });
   if (conversion.kind === "converted") {
@@ -144,7 +148,6 @@ function isDocx(file: string): boolean {
   return extname(file).toLowerCase() === ".docx";
 }
 
-/** The module to serve for FILE: a .docx is converted first, or resumed. */
 function servedModule(file: string): string {
   return isDocx(file) ? moduleOf(file) : file;
 }
@@ -154,8 +157,6 @@ async function serve(file: string, port: number, out: string | undefined): Promi
   console.log(await servePreview({ tsx, out: out ?? outputPath(tsx), documents: documentsDirectory(), title: basename(file), port }));
 }
 
-/** A pane that cannot start records why for the `rex-docx open` waiting on it, since its terminal closes
- *  with it. The server keeps this process alive, so the pane ends it once the preview window has exited. */
 async function pane(file: string): Promise<never> {
   const panes = panesDirectory();
   const status = await showFile(file, panes).catch((error: unknown) => {
@@ -176,8 +177,6 @@ async function showFile(file: string, panes: string): Promise<number> {
   return showInPane({ document, panes, documents, rex });
 }
 
-/** A .docx is converted here, so what the conversion could not keep is printed where `open` was run:
- *  in the pane, the preview window covers it. Prints the pane's block, then the .tsx to edit. */
 async function open(file: string, block: string | undefined, focus: boolean): Promise<void> {
   if (isDocx(file)) moduleOf(file);
   const documents = documentsDirectory();
@@ -192,11 +191,8 @@ function ls(): void {
   }
 }
 
-/** Last edited first. A workspace whose conversion stopped before writing its .tsx was never edited. */
 function lsAll(): void {
-  const listed = listWorkspaces(documentsDirectory()).map((entry) => ({ entry, edited: statSync(entry.tsx, { throwIfNoEntry: false })?.mtime ?? null }));
-  listed.sort((a, b) => (b.edited?.getTime() ?? 0) - (a.edited?.getTime() ?? 0));
-  for (const { entry, edited } of listed) {
+  for (const { entry, edited } of workspacesByLastEdit(documentsDirectory())) {
     console.log([entry.tsx, originLabel(entry.workspace.origin), entry.workspace.saved?.path ?? "-", edited?.toISOString() ?? "-"].join("\t"));
   }
 }
@@ -214,7 +210,6 @@ function originLabel(origin: Origin): string {
   }
 }
 
-/** Unsaved edits do not stop it: the user asked, and `ls --all` showed them where it was saved. */
 function forget(name: string): void {
   const found = findWorkspace({ documents: documentsDirectory(), name });
   if (found === null) throw new Error(`${name}: no workspace holds this document`);
@@ -227,7 +222,6 @@ function forget(name: string): void {
   console.log(found.directory);
 }
 
-/** The pane `-b` names, or the only one in this Rex session. */
 function documentPane(block: string | undefined): Pane {
   return findPane({ panes: panesDirectory(), block, session: process.env.REX_SESSION });
 }
@@ -248,8 +242,6 @@ async function quote(block: string | undefined): Promise<void> {
   process.stdout.write(agentMessage({ pane, selection: await readSelection(pane) }));
 }
 
-/** A PATH is written without asking; else the path the document was last saved to, unless `ask`;
- *  else the pane shows the save dialog. A cancelled dialog saves nothing, and is no failure. */
 async function save(given: string | undefined, ask: boolean, block: string | undefined): Promise<void> {
   if (given !== undefined && ask) throw new UsageError("save takes a PATH or --ask, not both");
   const { tsx, out, evalPort } = documentPane(block);
@@ -275,13 +267,10 @@ function agent(positionals: readonly string[]): void {
   else throw new UsageError(action === undefined ? "missing skill or setup" : `unknown agent command ${action}`);
 }
 
-/** Whether this rex-docx is the compiled binary, whose modules live under /$bunfs/, rather than
- *  bin/rex-docx run from source. */
 function isCompiled(): boolean {
   return Bun.main.startsWith("/$bunfs/");
 }
 
-/** This rex-docx, as one program: the compiled binary, or else bin/rex-docx. */
 function thisProgram(): string {
   return isCompiled() ? process.execPath : Bun.main;
 }
@@ -295,7 +284,6 @@ async function rex(positionals: readonly string[]): Promise<void> {
   else throw new UsageError(action === undefined ? "missing install or uninstall" : `unknown rex command ${action}`);
 }
 
-/** Only an installed release is upgraded: a checkout is updated from git and built again. */
 async function upgradeThis(): Promise<void> {
   if (!isCompiled()) {
     throw new Error("this rex-docx runs from source, and upgrade replaces an installed release; update the checkout and run ./install.sh");
@@ -415,7 +403,6 @@ async function run(args: readonly string[]): Promise<void> {
   }
 }
 
-/** Runs the CLI and returns its exit code: 0, 1 when the work failed, 2 for a usage error. */
 export async function main(args: readonly string[]): Promise<number> {
   try {
     await run(args);
@@ -430,12 +417,10 @@ export async function main(args: readonly string[]): Promise<number> {
   }
 }
 
-/** The error as the CLI prints it. */
 function errorText(error: unknown): string {
   return error instanceof DocumentError ? formatDocumentError(error) : `rex-docx: ${errorMessage(error)}`;
 }
 
-/** The error without the CLI's prefix, which the `open` that reports it adds. */
 function errorMessage(error: unknown): string {
   if (error instanceof DocumentError) return formatDocumentError(error);
   return error instanceof Error ? error.message : String(error);
