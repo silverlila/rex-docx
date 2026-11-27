@@ -27,6 +27,14 @@
 //   `client.action`, and the app performs what it queues; the app's own actions, such as `pane.zoom`,
 //   go to the app through `client.perform`. `docx_send` without a target opens a picker this client
 //   cannot show.
+// - Rex gives its default keys only to the app, so the keymap request this window sends
+//   (REX_DOCX_KEYMAP_REQUEST, a file the pane writes) carries rex-docx's copy of them, and Rex answers
+//   with them under the config file's bindings. Actions on a terminal's text, such as find, font size
+//   and send-key, are not passed on, and the window's own keys (copy, zoom, save, send) come first.
+//   Save As has no key, since Shift+Cmd+S is Rex's; the page's Save… button asks for it through the
+//   `rexDocx` script message.
+// - A binding names the key, not what Shift makes of it (`shift+cmd+]`, not `}`), and may name a key
+//   by its position (`cmd+[Digit1]`).
 //
 // The window is `.transient`, so Mission Control hides it as part of Rex's window. Page zoom lays the
 // page out again at the new size, and the page is told through `rexDocxZoomed` so that it measures page
@@ -339,19 +347,29 @@ struct Chord: Hashable {
     init?(_ text: String) {
         var flags: NSEvent.ModifierFlags = []
         var key: String?
-        for part in text.lowercased().split(separator: "+", omittingEmptySubsequences: false) {
-            switch part {
+        for part in text.split(separator: "+", omittingEmptySubsequences: false) {
+            switch part.lowercased() {
             case "cmd", "command", "super": flags.insert(.command)
             case "shift": flags.insert(.shift)
             case "alt", "opt", "option": flags.insert(.option)
             case "ctrl", "control": flags.insert(.control)
             case "": key = "+"
-            default: key = String(part)
+            case "esc": key = "escape"
+            default: key = Chord.named(String(part))
             }
         }
         guard let key else { return nil }
         modifiers = flags.rawValue
         self.key = key
+    }
+
+    static func named(_ part: String) -> String? {
+        guard part.hasPrefix("["), part.hasSuffix("]") else { return part.lowercased() }
+        let code = part.dropFirst().dropLast()
+        for prefix in ["Digit", "Key"] where code.hasPrefix(prefix) && code.count == prefix.count + 1 {
+            return code.dropFirst(prefix.count).lowercased()
+        }
+        return nil
     }
 
     init?(_ event: NSEvent) {
@@ -363,7 +381,7 @@ struct Chord: Hashable {
         ]
         if let name = special[event.keyCode] {
             key = name
-        } else if let base = event.charactersIgnoringModifiers?.lowercased(), !base.isEmpty {
+        } else if let base = event.characters(byApplyingModifiers: [])?.lowercased(), !base.isEmpty {
             key = base
         } else {
             return nil
@@ -384,7 +402,7 @@ final class PaneWindow: NSWindow {
     override var canBecomeMain: Bool { true }
 }
 
-final class Preview: NSObject, WKNavigationDelegate {
+final class Preview: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     let session: String
     let block: String
     let page: URL
@@ -428,7 +446,12 @@ final class Preview: NSObject, WKNavigationDelegate {
         window = PaneWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 480),
                             styleMask: [.borderless], backing: .buffered, defer: false)
         super.init()
+        configuration.userContentController.add(self, name: "rexDocx")
         build()
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.body as? String == "saveAs" { saveAs() }
     }
 
     func build() {
@@ -899,16 +922,23 @@ final class Preview: NSObject, WKNavigationDelegate {
     }
 
 
-    static let reserved: Set<Chord> = Set(["cmd+c", "cmd+a", "cmd+w", "cmd+q", "cmd+s", "shift+cmd+s", "shift+cmd+e"].compactMap(Chord.init))
+    static let reserved: Set<Chord> = Set(["cmd+c", "cmd+a", "cmd+w", "cmd+q", "cmd+s", "shift+cmd+e",
+                                           "cmd+=", "cmd+-", "cmd+0"].compactMap(Chord.init))
+
+    static let terminalOnly = ["pane.send_key", "pane.copy_mode.", "pane.insert_path", "client.find.", "client.scroll.",
+                               "client.prompt.", "client.font.", "client.quick_look"]
+
+    static let keymapRequest = ProcessInfo.processInfo.environment["REX_DOCX_KEYMAP_REQUEST"].flatMap { $0.isEmpty ? nil : $0 }
 
     func loadBindings() {
         let session = session
         Rex.background {
             var parsed: [Binding] = []
-            if let data = Rex.run(["keymap", "--json"]),
+            let request = Preview.keymapRequest.map { ["--request", $0] } ?? []
+            if let data = Rex.run(["keymap", "--json"] + request),
                let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
                 for item in object["bindings"] as? [[String: Any]] ?? [] {
-                    guard let action = item["action"] as? String, action != "pane.send_key",
+                    guard let action = item["action"] as? String, !Preview.terminalOnly.contains(where: action.hasPrefix),
                           let keys = item["keys"] as? [String] else { continue }
                     if let mode = item["mode"] as? String, !mode.isEmpty { continue }
                     let chords = keys.compactMap(Chord.init)
@@ -1031,7 +1061,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ])
         submenu("File", [
             item("Save", #selector(Preview.save), "s", target: preview),
-            item("Save As…", #selector(Preview.saveAs), "s", shift: true, target: preview),
+            item("Save As…", #selector(Preview.saveAs), "", target: preview),
         ])
         submenu("Edit", [
             item("Copy", #selector(NSText.copy(_:)), "c"),

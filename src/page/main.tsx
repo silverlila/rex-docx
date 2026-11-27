@@ -25,6 +25,7 @@ window.rexDocxSelection = selectedText;
 declare global {
   interface Window {
     rexDocxZoomed: (zoom: number) => void;
+    webkit?: { messageHandlers?: { rexDocx?: { postMessage: (message: string) => void } } };
   }
 }
 
@@ -43,7 +44,18 @@ function FileStrip({ files, savedAt, save, failed }: { files: PreviewFiles; save
     <div className="files">
       <Where files={files} />
       {failed ? <span className="saved failed">Last edit not saved</span> : save === null ? <Written at={savedAt} /> : <Saved save={save} />}
+      <SaveButton />
     </div>
+  );
+}
+
+function SaveButton() {
+  const previewWindow = window.webkit?.messageHandlers?.rexDocx;
+  if (previewWindow === undefined) return null;
+  return (
+    <button type="button" className="save" onClick={() => previewWindow.postMessage("saveAs")}>
+      Save…
+    </button>
   );
 }
 

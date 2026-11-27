@@ -1,0 +1,543 @@
+{
+  "source": "https://www.superlogical.com/rex/docs/reference/mac-actions.md",
+  "fetched": "2026-11-27",
+  "bindings": [
+    {
+      "action": "client.window.new",
+      "keys": [
+        "shift+cmd+n"
+      ]
+    },
+    {
+      "action": "client.window.close",
+      "keys": [
+        "shift+cmd+w"
+      ]
+    },
+    {
+      "action": "client.window.fullscreen.toggle",
+      "keys": [
+        "ctrl+cmd+f"
+      ]
+    },
+    {
+      "action": "client.close",
+      "keys": [
+        "cmd+w"
+      ]
+    },
+    {
+      "action": "client.palette.toggle",
+      "keys": [
+        "shift+cmd+p"
+      ]
+    },
+    {
+      "action": "client.settings",
+      "keys": [
+        "cmd+,"
+      ]
+    },
+    {
+      "action": "client.diagnostics",
+      "keys": [
+        "shift+cmd+,"
+      ]
+    },
+    {
+      "action": "client.update.accept",
+      "keys": [
+        "shift+cmd+u"
+      ]
+    },
+    {
+      "action": "client.update.accept_when_idle",
+      "keys": [
+        "alt+shift+cmd+u"
+      ]
+    },
+    {
+      "action": "client.notice.dismiss",
+      "keys": [
+        "shift+cmd+."
+      ]
+    },
+    {
+      "action": "session.new",
+      "keys": [
+        "cmd+n"
+      ]
+    },
+    {
+      "action": "session.new.on_host",
+      "keys": [
+        "alt+cmd+n"
+      ]
+    },
+    {
+      "action": "session.switch",
+      "keys": [
+        "cmd+k"
+      ]
+    },
+    {
+      "action": "session.undo_close",
+      "keys": [
+        "shift+cmd+t"
+      ]
+    },
+    {
+      "action": "session.refresh",
+      "keys": [
+        "cmd+r"
+      ]
+    },
+    {
+      "action": "client.tab.new",
+      "keys": [
+        "cmd+t"
+      ]
+    },
+    {
+      "action": "client.tab.close",
+      "keys": [
+        "alt+cmd+w"
+      ]
+    },
+    {
+      "action": "client.tab.next",
+      "keys": [
+        "ctrl+tab"
+      ]
+    },
+    {
+      "action": "client.tab.next",
+      "keys": [
+        "shift+cmd+]"
+      ]
+    },
+    {
+      "action": "client.tab.previous",
+      "keys": [
+        "ctrl+shift+tab"
+      ]
+    },
+    {
+      "action": "client.tab.previous",
+      "keys": [
+        "shift+cmd+["
+      ]
+    },
+    {
+      "action": "client.tab.goto",
+      "keys": [
+        "cmd+[Digit1]"
+      ],
+      "args": {
+        "index": 1
+      }
+    },
+    {
+      "action": "client.tab.goto",
+      "keys": [
+        "cmd+[Digit2]"
+      ],
+      "args": {
+        "index": 2
+      }
+    },
+    {
+      "action": "client.tab.goto",
+      "keys": [
+        "cmd+[Digit3]"
+      ],
+      "args": {
+        "index": 3
+      }
+    },
+    {
+      "action": "client.tab.goto",
+      "keys": [
+        "cmd+[Digit4]"
+      ],
+      "args": {
+        "index": 4
+      }
+    },
+    {
+      "action": "client.tab.goto",
+      "keys": [
+        "cmd+[Digit5]"
+      ],
+      "args": {
+        "index": 5
+      }
+    },
+    {
+      "action": "client.tab.goto",
+      "keys": [
+        "cmd+[Digit6]"
+      ],
+      "args": {
+        "index": 6
+      }
+    },
+    {
+      "action": "client.tab.goto",
+      "keys": [
+        "cmd+[Digit7]"
+      ],
+      "args": {
+        "index": 7
+      }
+    },
+    {
+      "action": "client.tab.goto",
+      "keys": [
+        "cmd+[Digit8]"
+      ],
+      "args": {
+        "index": 8
+      }
+    },
+    {
+      "action": "client.tab.goto",
+      "keys": [
+        "cmd+[Digit9]"
+      ],
+      "args": {
+        "index": 9
+      }
+    },
+    {
+      "action": "client.tab.move.backward",
+      "keys": [
+        "ctrl+shift+pageup"
+      ]
+    },
+    {
+      "action": "client.tab.move.forward",
+      "keys": [
+        "ctrl+shift+pagedown"
+      ]
+    },
+    {
+      "action": "client.tab.unread",
+      "keys": [
+        "alt+cmd+u"
+      ]
+    },
+    {
+      "action": "pane.split.left",
+      "keys": [
+        "shift+cmd+left"
+      ]
+    },
+    {
+      "action": "pane.split.right",
+      "keys": [
+        "cmd+d"
+      ]
+    },
+    {
+      "action": "pane.split.right",
+      "keys": [
+        "shift+cmd+right"
+      ]
+    },
+    {
+      "action": "pane.split.up",
+      "keys": [
+        "shift+cmd+up"
+      ]
+    },
+    {
+      "action": "pane.split.down",
+      "keys": [
+        "shift+cmd+d"
+      ]
+    },
+    {
+      "action": "pane.split.down",
+      "keys": [
+        "shift+cmd+down"
+      ]
+    },
+    {
+      "action": "pane.split.auto",
+      "keys": [
+        "cmd+enter"
+      ]
+    },
+    {
+      "action": "pane.focus.left",
+      "keys": [
+        "alt+cmd+left"
+      ]
+    },
+    {
+      "action": "pane.focus.right",
+      "keys": [
+        "alt+cmd+right"
+      ]
+    },
+    {
+      "action": "pane.focus.up",
+      "keys": [
+        "alt+cmd+up"
+      ]
+    },
+    {
+      "action": "pane.focus.down",
+      "keys": [
+        "alt+cmd+down"
+      ]
+    },
+    {
+      "action": "pane.focus_next",
+      "keys": [
+        "cmd+]"
+      ]
+    },
+    {
+      "action": "pane.focus_previous",
+      "keys": [
+        "cmd+["
+      ]
+    },
+    {
+      "action": "client.navigate.back",
+      "keys": [
+        "alt+cmd+["
+      ]
+    },
+    {
+      "action": "client.navigate.forward",
+      "keys": [
+        "alt+cmd+]"
+      ]
+    },
+    {
+      "action": "pane.move.left",
+      "keys": [
+        "alt+shift+cmd+left"
+      ]
+    },
+    {
+      "action": "pane.move.right",
+      "keys": [
+        "alt+shift+cmd+right"
+      ]
+    },
+    {
+      "action": "pane.move.up",
+      "keys": [
+        "alt+shift+cmd+up"
+      ]
+    },
+    {
+      "action": "pane.move.down",
+      "keys": [
+        "alt+shift+cmd+down"
+      ]
+    },
+    {
+      "action": "pane.float",
+      "keys": [
+        "alt+cmd+enter"
+      ]
+    },
+    {
+      "action": "pane.minimize_floating",
+      "keys": [
+        "alt+cmd+m"
+      ]
+    },
+    {
+      "action": "pane.minimize_all_floating",
+      "keys": [
+        "alt+shift+cmd+enter"
+      ]
+    },
+    {
+      "action": "pane.zoom",
+      "keys": [
+        "shift+cmd+enter"
+      ]
+    },
+    {
+      "action": "pane.close",
+      "keys": [
+        "cmd+w"
+      ]
+    },
+    {
+      "action": "pane.go_to_directory",
+      "keys": [
+        "shift+cmd+g"
+      ]
+    },
+    {
+      "action": "pane.go_to",
+      "keys": [
+        "cmd+p"
+      ]
+    },
+    {
+      "action": "pane.insert_path",
+      "keys": [
+        "ctrl+cmd+i"
+      ]
+    },
+    {
+      "action": "pane.send_key",
+      "keys": [
+        "cmd+backspace"
+      ]
+    },
+    {
+      "action": "pane.send_key",
+      "keys": [
+        "cmd+left"
+      ]
+    },
+    {
+      "action": "pane.send_key",
+      "keys": [
+        "cmd+right"
+      ]
+    },
+    {
+      "action": "pane.send_key",
+      "keys": [
+        "alt+left"
+      ]
+    },
+    {
+      "action": "pane.send_key",
+      "keys": [
+        "alt+right"
+      ]
+    },
+    {
+      "action": "client.prompt.previous",
+      "keys": [
+        "cmd+up"
+      ]
+    },
+    {
+      "action": "client.prompt.next",
+      "keys": [
+        "cmd+down"
+      ]
+    },
+    {
+      "action": "client.scroll.page_up",
+      "keys": [
+        "cmd+pageup"
+      ]
+    },
+    {
+      "action": "client.scroll.page_down",
+      "keys": [
+        "cmd+pagedown"
+      ]
+    },
+    {
+      "action": "client.scroll.top",
+      "keys": [
+        "cmd+home"
+      ]
+    },
+    {
+      "action": "client.scroll.bottom",
+      "keys": [
+        "cmd+end"
+      ]
+    },
+    {
+      "action": "client.quick_look",
+      "keys": [
+        "cmd+y"
+      ]
+    },
+    {
+      "action": "client.find.open",
+      "keys": [
+        "cmd+f"
+      ]
+    },
+    {
+      "action": "client.find.next",
+      "keys": [
+        "cmd+g"
+      ]
+    },
+    {
+      "action": "client.find.previous",
+      "keys": [
+        "shift+cmd+g"
+      ]
+    },
+    {
+      "action": "client.font.increase",
+      "keys": [
+        "shift+cmd+="
+      ]
+    },
+    {
+      "action": "client.font.increase",
+      "keys": [
+        "cmd+="
+      ]
+    },
+    {
+      "action": "client.font.decrease",
+      "keys": [
+        "cmd+-"
+      ]
+    },
+    {
+      "action": "client.font.reset",
+      "keys": [
+        "cmd+[Digit0]"
+      ]
+    },
+    {
+      "action": "client.sidebar.toggle",
+      "keys": [
+        "cmd+/"
+      ]
+    },
+    {
+      "action": "client.sidebar.activity.toggle",
+      "keys": [
+        "cmd+."
+      ]
+    },
+    {
+      "action": "client.sidebar.filter.focus",
+      "keys": [
+        "alt+cmd+f"
+      ]
+    },
+    {
+      "action": "client.tab_style.toggle",
+      "keys": [
+        "shift+cmd+s"
+      ]
+    },
+    {
+      "action": "client.toolbar.reveal",
+      "keys": [
+        "alt+cmd+t"
+      ]
+    },
+    {
+      "action": "client.pane_header.reveal",
+      "keys": [
+        "alt+shift+cmd+t"
+      ]
+    }
+  ]
+}

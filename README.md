@@ -149,10 +149,17 @@ its own in Rex, which keeps Rex's shortcuts and other plugins' as they are.
 - **Docx: Send Selection to Agent** pastes the text selected in the document pane into the coding
   agent's prompt, with the `.tsx` it comes from and where it starts.
 
-While a document pane is focused, its window has keys of its own: **Cmd+S** saves, **Shift+Cmd+S** saves
-as, **Shift+Cmd+E** sends the selection to the agent, **Cmd+=**, **Cmd+−** and **Cmd+0** zoom, and
-**Shift+Cmd+P** opens Rex's command palette. To give a palette action a key in Rex itself, bind it in
-Rex's config file, as `rex.bind("ctrl+cmd+d", "docx_open")`.
+While a document pane is focused, Rex's own keys work in it as anywhere else in Rex: its default
+shortcuts and the bindings in your config file. Its window adds a few of its own: **Cmd+S** saves,
+**Shift+Cmd+E** sends the selection to the agent, and **Cmd+=**, **Cmd+−** and **Cmd+0** zoom the page
+(where Rex would change a terminal's font size). The **Save…** button under the page saves a copy where
+you choose. Keys that act on a terminal's text, such as find, do nothing in a document pane. To give a
+palette action a key in Rex itself, bind it in Rex's config file, as
+`rex.bind("ctrl+cmd+d", "docx_open")`.
+
+rex-docx keeps its own copy of Rex for Mac's default shortcuts, `rex/mac-default-keys.json`, since Rex
+gives them only to its app; `bun run rex-keys` refreshes it from Rex's reference page. A shortcut you
+changed in Rex's settings rather than in its config file is not seen in a document pane.
 
 ## For agents
 

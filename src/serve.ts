@@ -198,6 +198,14 @@ body { margin: 0; padding: 24pt 0 0; background: #e4e4e7; -webkit-font-smoothing
 .files .saved.to .file, .files .saved.to .time { flex: none; }
 .files .saved .time { font-variant-numeric: tabular-nums; }
 .files .saved.failed { color: #b42318; }
+.files .save {
+  flex: none; margin: -3px 0; padding: 2px 9px; border: 1px solid rgba(24, 24, 27, 0.16); border-radius: 999px;
+  background: rgba(255, 255, 255, 0.7); color: #3f3f46; font: 500 11px/16px -apple-system, BlinkMacSystemFont, sans-serif;
+  cursor: default;
+}
+.files .save:hover { background: #fff; border-color: rgba(24, 24, 27, 0.28); }
+.files .save:active { transform: scale(0.97); }
+.files .save:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
 [data-docx-page]::after {
   content: "Page " attr(data-docx-page) " of " var(--docx-pages, "1");
   position: absolute; top: 100%; left: 0; right: 0; height: 24pt; line-height: 24pt; text-align: center;
@@ -207,6 +215,8 @@ body { margin: 0; padding: 24pt 0 0; background: #e4e4e7; -webkit-font-smoothing
   .files, [data-docx-page]::after { color: #a1a1aa; }
   .files .name { color: #e4e4e7; }
   .files .saved.failed { color: #f97066; }
+  .files .save { background: rgba(39, 39, 42, 0.7); border-color: rgba(250, 250, 250, 0.16); color: #e4e4e7; }
+  .files .save:hover { background: #3f3f46; border-color: rgba(250, 250, 250, 0.28); }
 }
 .zoom {
   position: fixed; right: 16px; bottom: 16px; z-index: 1; padding: 5px 10px; border-radius: 999px;

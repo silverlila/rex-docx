@@ -43,10 +43,10 @@ export async function showInPane({
   readonly documents: string;
   readonly rex: RexPane;
 }): Promise<number> {
-  const program = process.env[WINDOW_PROGRAM] || (await builtWindowProgram());
+  const { program, env } = await windowProgram();
   const window = spawn(program, [document.url], {
     stdio: ["pipe", "pipe", "inherit"],
-    env: { ...process.env, REX_SESSION: rex.session, REX_BLOCK: rex.block, REX_DOCX_REX: rexProgram() },
+    env: { ...process.env, ...env, REX_SESSION: rex.session, REX_BLOCK: rex.block, REX_DOCX_REX: rexProgram() },
   });
   await new Promise<void>((resolve, reject) => {
     window.once("spawn", resolve);
@@ -86,9 +86,12 @@ function showAgentStatus(session: string, evaluate: (expression: string) => Prom
   process.on("exit", stop);
 }
 
-async function builtWindowProgram(): Promise<string> {
-  const { previewWindowProgram } = await import("./preview-window.ts");
-  return previewWindowProgram();
+async function windowProgram(): Promise<{ readonly program: string; readonly env: NodeJS.ProcessEnv }> {
+  const standIn = process.env[WINDOW_PROGRAM];
+  if (standIn) return { program: standIn, env: {} };
+  const { previewWindow } = await import("./preview-window.ts");
+  const { program, keymapRequest } = await previewWindow();
+  return { program, env: { REX_DOCX_KEYMAP_REQUEST: keymapRequest } };
 }
 
 function windowChannel(window: ChildProcess): (request: WindowRequest) => Promise<Record<string, unknown>> {

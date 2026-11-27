@@ -1,5 +1,6 @@
 /**
- * What is built into rex-docx: the page's script, the skill, the Rex plugin, the blank document, the version.
+ * What is built into rex-docx: the page's script, the skill, the Rex plugin, Rex's default keys, the blank
+ * document, the version.
  *
  * These are Bun macros, so they run when rex-docx is built and a compiled binary needs none of their
  * sources on disk. A macro cannot call `Bun.build`, so the page's script is built with the `bun` CLI.
@@ -12,6 +13,7 @@ const PAGE = fileURLToPath(new URL("./page/main.tsx", import.meta.url));
 const BLANK = fileURLToPath(new URL("./blank.tsx", import.meta.url));
 const SKILL = fileURLToPath(new URL("../skills/rex-docx/SKILL.md", import.meta.url));
 const PLUGIN = fileURLToPath(new URL("../rex/docx.lua", import.meta.url));
+const DEFAULT_KEYS = fileURLToPath(new URL("../rex/mac-default-keys.json", import.meta.url));
 const PACKAGE = fileURLToPath(new URL("../package.json", import.meta.url));
 
 /** src/page/main.tsx bundled for the browser. A macro cannot call Bun.build, so this runs the CLI. */
@@ -36,6 +38,10 @@ export function skillSource(): string {
 
 export function pluginSource(): string {
   return readFileSync(PLUGIN, "utf8");
+}
+
+export function defaultKeysSource(): string {
+  return readFileSync(DEFAULT_KEYS, "utf8");
 }
 
 export function packageVersion(): string {

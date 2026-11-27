@@ -12,7 +12,8 @@
     "test": "bun test",
     "type-check": "tsc --noEmit && tsc --noEmit -p src/page",
     "build": "mkdir -p dist && xcrun swiftc -O -swift-version 5 -target arm64-apple-macos13.0 webkit/preview.swift -o dist/rex-docx-preview.bin && bun build --compile --splitting --minify src/main.ts src/load-worker.ts --outfile dist/rex-docx",
-    "release": "bun scripts/release.ts"
+    "release": "bun scripts/release.ts",
+    "rex-keys": "bun scripts/rex-keys.ts"
   },
   "dependencies": {
     "@react-docx/core": "^0.2.0",
