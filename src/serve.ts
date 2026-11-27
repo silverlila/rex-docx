@@ -17,6 +17,7 @@ import { writeDocument } from "./output.ts";
 import { pageScript } from "./embedded.ts" with { type: "macro" };
 import { BYTES, type PreviewError, type PreviewFiles, type PreviewState } from "./page/state.ts";
 import { watchModule } from "./watch.ts";
+import type { Origin } from "./workspace.ts";
 
 const PAGE_SCRIPT: string = pageScript();
 const HOST = "127.0.0.1";
@@ -26,6 +27,8 @@ export type ServeOptions = {
   readonly tsx: string;
   /** Where each good render is written. */
   readonly out: string;
+  /** Where the module's workspace says its document came from, or null for a module outside one. */
+  readonly origin: Origin | null;
   /** The page's title. */
   readonly title: string;
   /** 0 picks a free port. */
@@ -37,9 +40,9 @@ type Outcome = { readonly kind: "rendered"; readonly tree: DocumentNode } | { re
 /** Renders once, starts serving and watching, and returns the page's URL. The server runs until the
  *  process ends. Watching starts before the first render, so an edit saved while it runs is rendered
  *  after it. */
-export async function servePreview({ tsx, out, title, port }: ServeOptions): Promise<string> {
+export async function servePreview({ tsx, out, origin, title, port }: ServeOptions): Promise<string> {
   const subscribers = new Set<ServerResponse>();
-  const files = previewFiles(tsx, out);
+  const files = previewFiles({ tsx, out, origin });
   /** Set by the first render; every reader runs after it, since later renders and the server wait on it. */
   let state: PreviewState;
   const first = render(tsx, out).then((outcome) => {
@@ -105,11 +108,27 @@ function nextState(previous: PreviewState | null, outcome: Outcome, files: Previ
   return { version, files, savedAt, tree: previous.tree, error: outcome.error };
 }
 
-function previewFiles(tsx: string, out: string): PreviewFiles {
-  const folder = dirname(resolve(tsx));
+function previewFiles({ tsx, out, origin }: Pick<ServeOptions, "tsx" | "out" | "origin">): PreviewFiles {
+  if (origin === null) {
+    const folder = dirname(resolve(tsx));
+    return { kind: "module", folder: underHome(folder), tsx: basename(tsx), out: dirname(resolve(out)) === folder ? basename(out) : resolve(out) };
+  }
+  switch (origin.kind) {
+    case "docx":
+      return { kind: "converted", from: underHome(origin.path) };
+    case "template":
+      return { kind: "new", template: origin.template };
+    default: {
+      const unhandled: never = origin;
+      throw new Error(`unhandled origin ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
+/** The path with the home directory written as `~`. */
+function underHome(path: string): string {
   const home = homedir();
-  const shown = folder === home || folder.startsWith(home + sep) ? `~${folder.slice(home.length)}` : folder;
-  return { folder: shown, tsx: basename(tsx), out: dirname(resolve(out)) === folder ? basename(out) : resolve(out) };
+  return path === home || path.startsWith(home + sep) ? `~${path.slice(home.length)}` : path;
 }
 
 /** JSON with every Uint8Array (a Buffer, when an image was read from disk) as base64 under BYTES.
@@ -159,7 +178,10 @@ body { margin: 0; padding: 24pt 0 0; background: #e4e4e7; -webkit-font-smoothing
   font: 11px/16px -apple-system, BlinkMacSystemFont, sans-serif; color: #71717a; white-space: nowrap;
 }
 .files .where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.files .tsx { color: #3f3f46; font-weight: 600; }
+.files .where.from { display: flex; }
+.files .where.from .folder { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.files .where.from .name { flex: none; }
+.files .name { color: #3f3f46; font-weight: 600; }
 .files .saved { flex: none; }
 .files .saved.failed { color: #b42318; }
 [data-docx-page]::after {
@@ -169,7 +191,7 @@ body { margin: 0; padding: 24pt 0 0; background: #e4e4e7; -webkit-font-smoothing
 }
 @media (prefers-color-scheme: dark) {
   .files, [data-docx-page]::after { color: #a1a1aa; }
-  .files .tsx { color: #e4e4e7; }
+  .files .name { color: #e4e4e7; }
   .files .saved.failed { color: #f97066; }
 }
 .zoom {

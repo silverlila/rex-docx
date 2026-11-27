@@ -13,27 +13,31 @@ import { focusPane, openPane, type Anchor } from "./rex.ts";
 const START_TIMEOUT_MS = 30_000;
 const POLL_MS = 100;
 
-/** The module a file is shown as, which identifies its document: a .docx and its `<stem>.tsx` are one. */
-export function documentModule(file: string): string {
+/** The module a file is shown as, which identifies its document: a .docx and the `.tsx` in its
+ *  workspace are one. */
+export function documentModule({ file, documents }: { readonly file: string; readonly documents: string }): string {
   const path = realpathSync(file);
-  return extname(path).toLowerCase() === ".docx" ? modulePath(path) : path;
+  return extname(path).toLowerCase() === ".docx" ? modulePath({ documents, docx: path }) : path;
 }
 
 /** Shows the document and returns the block id of the pane showing it. */
 export async function openDocument({
   file,
   panes,
+  documents,
   anchor,
   focus = false,
   timeoutMs = START_TIMEOUT_MS,
 }: {
   readonly file: string;
   readonly panes: string;
+  /** Where the workspaces live (workspace.ts), the one for a .docx among them. */
+  readonly documents: string;
   readonly anchor: Anchor;
   readonly focus?: boolean;
   readonly timeoutMs?: number;
 }): Promise<string> {
-  const tsx = documentModule(file);
+  const tsx = documentModule({ file, documents });
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const shown = paneShowing(panes, tsx);

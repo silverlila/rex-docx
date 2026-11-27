@@ -24,9 +24,14 @@ export type Pane = {
   readonly rex: { readonly session: string; readonly block: string } | null;
 };
 
+/** `$XDG_STATE_HOME/rex-docx`, by default `~/.local/state/rex-docx`: where rex-docx keeps its state. */
+export function stateDirectory(env: NodeJS.ProcessEnv = process.env): string {
+  return join(env.XDG_STATE_HOME ?? join(homedir(), ".local", "state"), "rex-docx");
+}
+
 /** `$XDG_STATE_HOME/rex-docx/panes`, by default `~/.local/state/rex-docx/panes`. */
 export function panesDirectory(env: NodeJS.ProcessEnv = process.env): string {
-  return join(env.XDG_STATE_HOME ?? join(homedir(), ".local", "state"), "rex-docx", "panes");
+  return join(stateDirectory(env), "panes");
 }
 
 export function logPath(directory: string, pid: number): string {

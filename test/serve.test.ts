@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import type { DocumentNode, Node } from "@react-docx/core";
 import { decodeState, type PreviewState } from "../src/page/state.ts";
 import { eventually } from "./support/eventually.ts";
-import { readDocument, rexDocx, serveDocument, tempCopy, tempDirectory, treeText, type Served } from "./support/files.ts";
+import { readDocument, rexDocx, serveDocument, tempCopy, tempDirectory, treeText, workspaces, type Served } from "./support/files.ts";
 
 setDefaultTimeout(20_000);
 
@@ -15,9 +15,16 @@ afterEach(() => {
   served = null;
 });
 
-async function serve(args: readonly string[], cwd: string): Promise<Served> {
-  served = await serveDocument(args, cwd);
+async function serve(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv = {}): Promise<Served> {
+  served = await serveDocument(args, cwd, env);
   return served;
+}
+
+/** The only workspace under the state directory `state`. */
+function onlyWorkspace(state: string): string {
+  const [workspace, ...others] = workspaces(state);
+  if (workspace === undefined || others.length > 0) throw new Error(`expected one workspace, found ${workspaces(state).length}`);
+  return workspace;
 }
 
 async function fetchState(url: string): Promise<PreviewState> {
@@ -111,31 +118,73 @@ describe("rex-docx serve", () => {
     expect(treeText(state.tree ?? "")).toContain("JOHN DOE");
   });
 
-  it("names the module's folder, the .docx it writes, and when it wrote it", async () => {
+  it("converts a .docx into a workspace holding the .tsx, its assets and the output, leaving the .docx's folder as it was", async () => {
+    const directory = tempCopy("newsletter.docx");
+    const state = tempDirectory();
+    await serve(["newsletter.docx"], directory, { XDG_STATE_HOME: state });
+
+    const workspace = onlyWorkspace(state);
+
+    expect(readdirSync(directory)).toEqual(["newsletter.docx"]);
+    expect(readdirSync(workspace).sort()).toEqual(["assets", "newsletter.docx", "newsletter.tsx", "workspace.json"]);
+    expect(readdirSync(join(workspace, "assets")).length).toBeGreaterThan(0);
+  });
+
+  it("resumes the same workspace, with its edit, when the .docx is served again", async () => {
+    const directory = tempCopy("resume.docx");
+    const env = { XDG_STATE_HOME: tempDirectory() };
+    (await serve(["resume.docx"], directory, env)).stop();
+    editFile(join(onlyWorkspace(env.XDG_STATE_HOME), "resume.tsx"), ">JOHN DOE<", ">JANE ROE<");
+
+    const { url } = await serve(["resume.docx"], directory, env);
+
+    expect(treeText((await fetchState(url)).tree ?? "")).toContain("JANE ROE");
+    expect(workspaces(env.XDG_STATE_HOME)).toHaveLength(1);
+  });
+
+  it("names the .docx a converted document came from, and when its output was written", async () => {
     const directory = tempCopy("resume.docx");
     const before = Date.now();
     const { url } = await serve(["resume.docx"], directory);
 
     const state = await fetchState(url);
 
-    expect(state.files).toEqual({ folder: realpathSync(directory), tsx: "resume.tsx", out: "resume.edited.docx" });
+    expect(state.files).toEqual({ kind: "converted", from: realpathSync(join(directory, "resume.docx")) });
     expect(state.savedAt).toBeGreaterThanOrEqual(before);
     expect(state.savedAt).toBeLessThanOrEqual(Date.now());
   });
 
+  it("names the template a new document was started from", async () => {
+    const env = { XDG_STATE_HOME: tempDirectory() };
+    const tsx = (await rexDocx(["new", "letter", "acme"], tempDirectory(), env)).stdout.trimEnd();
+    const { url } = await serve([tsx], tempDirectory(), env);
+
+    expect((await fetchState(url)).files).toEqual({ kind: "new", template: "letter" });
+  });
+
+  it("names the folder, the module and the .docx it writes for a .tsx outside a workspace", async () => {
+    const directory = tempDirectory();
+    writeFileSync(join(directory, "doc.tsx"), "export default 42;\n");
+    const { url } = await serve(["doc.tsx", "--out", "elsewhere.docx"], directory);
+
+    expect((await fetchState(url)).files).toEqual({ kind: "module", folder: realpathSync(directory), tsx: "doc.tsx", out: "elsewhere.docx" });
+  });
+
   it("sends an event after the .tsx is saved, and the new tree and the output .docx carry the edit", async () => {
     const directory = tempCopy("resume.docx");
-    const { url } = await serve(["resume.docx"], directory);
+    const state = tempDirectory();
+    const { url } = await serve(["resume.docx"], directory, { XDG_STATE_HOME: state });
+    const workspace = onlyWorkspace(state);
 
-    const state = await stateAfterEvents(
+    const next = await stateAfterEvents(
       url,
-      (next) => next.tree !== null && treeText(next.tree).includes("JANE ROE"),
-      () => editFile(join(directory, "resume.tsx"), ">JOHN DOE<", ">JANE ROE<"),
+      (candidate) => candidate.tree !== null && treeText(candidate.tree).includes("JANE ROE"),
+      () => editFile(join(workspace, "resume.tsx"), ">JOHN DOE<", ">JANE ROE<"),
     );
 
-    expect(state.error).toBeNull();
-    expect(treeText(state.tree ?? "")).not.toContain("JOHN DOE");
-    expect(treeText(readDocument(join(directory, "resume.edited.docx")))).toContain("JANE ROE");
+    expect(next.error).toBeNull();
+    expect(treeText(next.tree ?? "")).not.toContain("JOHN DOE");
+    expect(treeText(readDocument(join(workspace, "resume.docx")))).toContain("JANE ROE");
   });
 
   it("renders an edit saved while the first render is still running", async () => {
@@ -175,8 +224,9 @@ export default <Document><Section><Paragraph><TextRun text="Second draft" /></Pa
 
   it("keeps the last good tree and reports a broken edit until the next good one", async () => {
     const directory = tempCopy("resume.docx");
-    const tsx = join(directory, "resume.tsx");
-    const served = await serve(["resume.docx"], directory);
+    const state = tempDirectory();
+    const served = await serve(["resume.docx"], directory, { XDG_STATE_HOME: state });
+    const tsx = join(onlyWorkspace(state), "resume.tsx");
     const brokenLine = lineOf(tsx, ">JOHN DOE<");
 
     const broken = await stateAfterEvents(
@@ -200,7 +250,8 @@ export default <Document><Section><Paragraph><TextRun text="Second draft" /></Pa
 
   it("serves image bytes that decode to the image files beside the .tsx", async () => {
     const directory = tempCopy("newsletter.docx");
-    const { url } = await serve(["newsletter.docx"], directory);
+    const stateHome = tempDirectory();
+    const { url } = await serve(["newsletter.docx"], directory, { XDG_STATE_HOME: stateHome });
 
     const state = await fetchState(url);
 
@@ -208,7 +259,7 @@ export default <Document><Section><Paragraph><TextRun text="Second draft" /></Pa
     const props: object = image?.props ?? {};
     const data = "data" in props ? props.data : undefined;
     if (!(data instanceof Uint8Array)) throw new Error(`the first ImageRun's data is ${String(data)}`);
-    const folder = join(directory, "assets", "newsletter");
+    const folder = join(onlyWorkspace(stateHome), "assets");
     const assets = readdirSync(folder).map((name) => readFileSync(join(folder, name)));
     expect(assets.some((bytes) => Buffer.compare(bytes, data) === 0)).toBe(true);
   });

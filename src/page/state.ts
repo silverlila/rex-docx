@@ -14,9 +14,14 @@ export type PreviewError = {
   readonly message: string;
 };
 
-/** The files a preview is about, for the page to show: `folder` holds the module, with the home
- *  directory written as `~`; `tsx` and `out` are the module's and the output's file names. */
-export type PreviewFiles = { readonly folder: string; readonly tsx: string; readonly out: string };
+/** The files a preview is about, for the page to show, with the home directory written as `~`.
+ *  A module the user named shows where it lives: `folder` holds it, and `tsx` and `out` are its and the
+ *  output's file names. A module in a workspace shows where its document came from instead, since the
+ *  workspace's folder means nothing to the user: the .docx it was converted `from`, or its template. */
+export type PreviewFiles =
+  | { readonly kind: "module"; readonly folder: string; readonly tsx: string; readonly out: string }
+  | { readonly kind: "converted"; readonly from: string }
+  | { readonly kind: "new"; readonly template: string };
 
 /** `version` counts renders. A failed render keeps the last good tree, so `tree` is null only while
  *  no render has succeeded, and then there is an error. `savedAt` is when the output was last written,

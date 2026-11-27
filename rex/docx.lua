@@ -8,6 +8,8 @@
 -- comes from and where in the document it starts, into a coding agent's prompt.
 -- Shift+Cmd+S, in a document pane, saves a copy of its .docx to ~/Downloads.
 -- Shift+Cmd+N starts a document from a template and opens it.
+-- rex-docx keeps a converted or new document's .tsx, images and output in a
+-- workspace of its own, so neither writes anything into the pane's folder.
 
 local terminal = "com.superlogical.terminal"
 -- The rex-docx this plugin runs: `rex-docx rex install` writes its own path here.
@@ -50,7 +52,7 @@ local function trim(text) return (text:gsub("^%s+", ""):gsub("%s+$", "")) end
 
 -- Shows the document in a pane beside the focused one. `rex-docx open` reuses
 -- a pane already showing it, waits for a new one to start, and fails with the
--- pane's own error when it can't.
+-- pane's own error when it can't. It prints the pane's block, then the .tsx.
 local function open_document(path, block_id, focus)
   local command = { rex_docx, "open", path }
   if block_id then
@@ -58,7 +60,8 @@ local function open_document(path, block_id, focus)
     table.insert(command, block_id)
   end
   if focus ~= false then table.insert(command, "--focus") end
-  return { block_id = trim(run_rex_docx(command, 45)), path = path }
+  local block, tsx = run_rex_docx(command, 45):match("^([^\n]*)\n([^\n]*)")
+  return { block_id = trim(block), path = path, tsx = tsx }
 end
 
 rex.action{
@@ -78,10 +81,10 @@ rex.action{
 rex.action{
   name        = "docx_new",
   title       = "Docx: New Document…",
-  description = "Start a document from a template (an invoice, a letter, a résumé…) in the focused pane's directory, and open it beside that pane.",
+  description = "Start a document from a template (an invoice, a letter, a résumé…), and open it beside the focused pane.",
   category    = "Docx",
   keywords    = "word docx react-docx document new template invoice letter resume",
-  args        = { template = "string?", path = "string?", focus = "boolean?" },
+  args        = { template = "string?", name = "string?", focus = "boolean?" },
   run         = function(ctx, args)
     local template = args.template
     if template == nil then
@@ -92,11 +95,11 @@ rex.action{
       template = rex.ui.pick{ title = "New document from", items = items }
       if template == nil then return end
     end
-    local input = args.path or rex.ui.input{ title = "Name the new document", placeholder = template .. ".tsx" }
-    if input == nil then return end
-    if input:match("^%s*$") then input = template end
+    local name = args.name or rex.ui.input{ title = "Name the new document", placeholder = template }
+    if name == nil then return end
+    if name:match("^%s*$") then name = template end
 
-    local path = trim(run_rex_docx({ rex_docx, "new", template, absolute(trim(input), ctx.block_id) }, 15))
+    local path = trim(run_rex_docx({ rex_docx, "new", template, trim(name) }, 15))
     return open_document(path, ctx.block_id, args.focus)
   end,
 }

@@ -37,23 +37,54 @@ function Preview({ state }: { state: PreviewState }) {
   );
 }
 
-/** Above the first page, as wide as it: where the module lives, the .docx it writes, and when that was
- *  last written. It scrolls away with the document. */
+/** Above the first page, as wide as it: where the document is from, and when its .docx was last
+ *  written. It scrolls away with the document. */
 function FileStrip({ files, savedAt, failed }: { files: PreviewFiles; savedAt: number | null; failed: boolean }) {
   const time = savedAt === null ? null : new Date(savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return (
     <div className="files">
-      <span className="where" title={`${files.folder}/${files.tsx}`}>
-        <span className="folder">{files.folder}/</span>
-        <span className="tsx">{files.tsx}</span>
-        <span className="arrow"> → </span>
-        {files.out}
-      </span>
+      <Where files={files} />
       <span className={failed ? "saved failed" : "saved"}>
         {failed ? "Last edit not saved" : time === null ? "Not saved yet" : `Saved ${time}`}
       </span>
     </div>
   );
+}
+
+/** A module the user named: its folder and name, and the .docx it writes. A workspace's module: the
+ *  .docx it was converted from, or the template it was started from. */
+function Where({ files }: { files: PreviewFiles }) {
+  switch (files.kind) {
+    case "module":
+      return (
+        <span className="where" title={`${files.folder}/${files.tsx}`}>
+          <span className="folder">{files.folder}/</span>
+          <span className="name">{files.tsx}</span>
+          <span className="arrow"> → </span>
+          {files.out}
+        </span>
+      );
+    case "converted": {
+      // The folder gives way to the file's name when the strip is too narrow for both.
+      const slash = files.from.lastIndexOf("/") + 1;
+      return (
+        <span className="where from" title={files.from}>
+          <span className="folder">from {files.from.slice(0, slash)}</span>
+          <span className="name">{files.from.slice(slash)}</span>
+        </span>
+      );
+    }
+    case "new":
+      return (
+        <span className="where">
+          from the <span className="name">{files.template}</span> template
+        </span>
+      );
+    default: {
+      const unhandled: never = files;
+      throw new Error(`unhandled files ${JSON.stringify(unhandled)}`);
+    }
+  }
 }
 
 function ErrorBar({ error }: { error: PreviewError }) {

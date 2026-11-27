@@ -17,12 +17,15 @@ import { livePanes, panesDirectory, recordPaneFailure, type Pane } from "./regis
 import { servePreview } from "./serve.ts";
 import { newDocument, templateNames } from "./templates.ts";
 import { releasesUrl, thisChip, upgrade } from "./upgrade.ts";
+import { documentsDirectory, workspaceOf, type Origin } from "./workspace.ts";
 
 const USAGE = `usage:
-  rex-docx new TEMPLATE [FILE]           copy a template to FILE (default TEMPLATE.tsx, here); print FILE.
+  rex-docx new TEMPLATE [NAME]           start a document named NAME (default TEMPLATE) from a template, in
+                                         a workspace of its own; print its .tsx.
                                          The templates: ${templateNames().join(", ")}
   rex-docx templates                     list the templates
-  rex-docx convert FILE.docx             write FILE.tsx and its assets/FILE/ beside FILE.docx; print the .tsx path
+  rex-docx convert FILE.docx             write FILE.tsx and its assets/ in FILE.docx's workspace, or resume
+                                         the .tsx already there; print the .tsx path
   rex-docx render FILE.tsx [--out PATH]  write the document; print its path. The default is FILE.docx, or
                                          FILE.edited.docx when a FILE.docx that rex-docx did not write is there
   rex-docx serve FILE [--port N] [--out PATH]
@@ -31,7 +34,8 @@ const USAGE = `usage:
   rex-docx open FILE [-b BLOCK] [--focus]
                                          show FILE in a Rex pane: focus the pane already showing it, or
                                          split one beside BLOCK (default $REX_BLOCK) and wait for it to
-                                         start; print its block. --focus moves focus to a new pane
+                                         start; print its block, then the .tsx to edit. --focus moves focus
+                                         to a new pane
   rex-docx ls                            list the open document panes: block, file, output, URL
   rex-docx pane FILE                     what an open pane runs: serve FILE and show it in a WebKit window
                                          over this Rex pane
@@ -54,6 +58,9 @@ const USAGE = `usage:
                                          matches its checksum, then run its rex install; print the version
                                          it moved to, or that this is already the newest
 
+Converted and new documents live in workspaces under $XDG_STATE_HOME/rex-docx/documents (by default
+~/.local/state/rex-docx/documents): the .tsx, its assets/ and the .docx it renders to. A .tsx given as
+FILE is used where it is.
 The pane is -b BLOCK, or else the only document pane in $REX_SESSION.
   rex-docx --help                        print this help
   rex-docx --version                     print rex-docx's version`;
@@ -88,9 +95,10 @@ function isCommand(name: string): name is Command {
   return Object.hasOwn(COMMAND_OPTIONS, name);
 }
 
-/** Converts the .docx, printing what the conversion could not keep to stderr, and returns the .tsx. */
+/** Converts the .docx into its workspace, printing what the conversion could not keep to stderr, and
+ *  returns the .tsx. */
 function moduleOf(docx: string): string {
-  const conversion = convertDocx(docx);
+  const conversion = convertDocx({ documents: documentsDirectory(), docx });
   if (conversion.kind === "converted") {
     for (const diagnostic of conversion.diagnostics) console.error(formatDiagnostic(docx, diagnostic));
   }
@@ -116,9 +124,14 @@ function servedModule(file: string): string {
   return isDocx(file) ? moduleOf(file) : file;
 }
 
+/** Where the workspace holding `tsx` says its document came from, or null for a module outside one. */
+function originOf(tsx: string): Origin | null {
+  return workspaceOf({ documents: documentsDirectory(), tsx })?.origin ?? null;
+}
+
 async function serve(file: string, port: number, out: string | undefined): Promise<void> {
   const tsx = servedModule(file);
-  console.log(await servePreview({ tsx, out: out ?? outputPath(tsx), title: basename(file), port }));
+  console.log(await servePreview({ tsx, out: out ?? outputPath(tsx), origin: originOf(tsx), title: basename(file), port }));
 }
 
 /** A pane that cannot start records why for the `rex-docx open` waiting on it, since its terminal closes
@@ -137,17 +150,19 @@ async function showFile(file: string, panes: string): Promise<number> {
   const rex = await rexPaneOf(process.env);
   const tsx = realpathSync(servedModule(file));
   const out = outputPath(tsx);
-  const url = await servePreview({ tsx, out, title: basename(file), port: 0 });
-  const document = { file: realpathSync(file), tsx: documentModule(file), out, url };
+  const url = await servePreview({ tsx, out, origin: originOf(tsx), title: basename(file), port: 0 });
+  const document = { file: realpathSync(file), tsx: documentModule({ file, documents: documentsDirectory() }), out, url };
   return showInPane({ document, panes, rex });
 }
 
 /** A .docx is converted here, so what the conversion could not keep is printed where `open` was run:
- *  in the pane, the preview window covers it. */
+ *  in the pane, the preview window covers it. Prints the pane's block, then the .tsx to edit. */
 async function open(file: string, block: string | undefined, focus: boolean): Promise<void> {
   if (isDocx(file)) moduleOf(file);
+  const documents = documentsDirectory();
   const anchor = { session: process.env.REX_SESSION, block: block ?? process.env.REX_BLOCK };
-  console.log(await openDocument({ file, panes: panesDirectory(), anchor, focus }));
+  const shown = await openDocument({ file, panes: panesDirectory(), documents, anchor, focus });
+  console.log(`${shown}\n${documentModule({ file, documents })}`);
 }
 
 function ls(): void {
@@ -275,10 +290,10 @@ async function run(args: readonly string[]): Promise<void> {
   }
   switch (command) {
     case "new": {
-      const [template, file] = files;
+      const [template, name] = files;
       if (template === undefined) throw new UsageError("missing TEMPLATE");
       atMost(2, files);
-      console.log(newDocument({ template, file }));
+      console.log(newDocument({ template, name, documents: documentsDirectory() }));
       return;
     }
     case "templates":

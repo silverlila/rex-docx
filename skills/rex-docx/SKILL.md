@@ -9,19 +9,26 @@ rex-docx keeps a Word document as a react-docx module, `<stem>.tsx`. A pane in R
 shows it as Word would print it and redraws within about a second of every save to the `.tsx`. Each
 render that succeeds writes the `.docx` again.
 
+**Where documents live**: a document rex-docx converts or starts from a template lives in a workspace
+of its own, `~/.local/state/rex-docx/documents/<stem>-<id>/` (under `$XDG_STATE_HOME` when that is
+set), holding `<stem>.tsx`, its images under `assets/`, and the rendered `<stem>.docx`. Nothing is
+written into the person's folder. `open` and `new` print the `.tsx` to edit; use that path, and don't
+look for a `.tsx` beside the `.docx`.
+
 ## Start or open a document
 
-- **A new document**: `rex-docx new TEMPLATE [FILE]` copies a template into the current directory and
-  prints the file it wrote (default `TEMPLATE.tsx`; `.tsx` is added when FILE has no extension). It never
-  replaces a file. `rex-docx templates` lists the templates: `blank`, `invoice`, `letter`, `resume`.
-  Each keeps what changes from one document to the next in a data object at the top of the file, so
-  fill that in first.
-- **An existing `.docx`**: `rex-docx open report.docx` converts it to `report.tsx` (images go under
-  `assets/report/`), opens a pane beside yours, waits for it to start, and prints the pane's block id.
-  Conversion loses some formatting; what it could not keep is printed to stderr, so tell the person.
-  If `report.tsx` already exists, `open` resumes it instead of converting again.
-- **Show a `.tsx`**: `rex-docx open invoice.tsx`. Run `open` after `new`, so the person sees the
-  document while you work on it.
+- **A new document**: `rex-docx new TEMPLATE [NAME]` copies a template into a new workspace as
+  `NAME.tsx` (default `TEMPLATE.tsx`) and prints that path. NAME is a name, not a path. Each `new` makes
+  a workspace of its own. `rex-docx templates` lists the templates: `blank`, `invoice`, `letter`,
+  `resume`. Each keeps what changes from one document to the next in a data object at the top of the
+  file, so fill that in first.
+- **An existing `.docx`**: `rex-docx open report.docx` converts it into its workspace as `report.tsx`
+  (images under `assets/`), opens a pane beside yours, waits for it to start, and prints the pane's
+  block id on the first line and the `.tsx` on the second. Conversion loses some formatting; what it
+  could not keep is printed to stderr, so tell the person. Opening the same file again resumes its
+  workspace, edits and all, instead of converting again.
+- **Show a `.tsx`**: `rex-docx open invoice.tsx`. A `.tsx` you name is used where it is. Run `open`
+  on the path `new` printed, so the person sees the document while you work on it.
 - Running `open` again on the same file focuses the pane that already shows it.
 - `open` exits 1 with the reason when the pane cannot start. Read that message; don't retry blindly.
 
@@ -36,10 +43,10 @@ already up, and `rex-docx text` reads it whenever you need to check.
   built from `Section`, `Paragraph`, `TextRun`, `Table`, `TableRow`, `TableCell` and the rest of
   react-docx. Its `react` and
   `@react-docx/core` imports resolve to rex-docx's own copies, so don't install anything beside it.
-- **Where the output lands**: beside the `.tsx`, as `<stem>.docx`. When a `<stem>.docx` that
-  rex-docx did not write is already there (the original of a converted document, or a file saved from
-  Word since), the output is `<stem>.edited.docx`, so that file is never overwritten. `rex-docx ls`
-  lists the open panes with each one's output path.
+- **Where the output lands**: beside the `.tsx`, as `<stem>.docx`; in a workspace, that is the
+  workspace. For a `.tsx` outside one, when a `<stem>.docx` that rex-docx did not write is already
+  there (a file saved from Word, say), the output is `<stem>.edited.docx`, so that file is never
+  overwritten. `rex-docx ls` lists the open panes with each one's output path.
 - **Saving a copy**: `rex-docx save [PATH]` copies the pane's `.docx` to PATH, or into a directory
   (default `~/Downloads`) without replacing a file there, and prints where it went.
 - Without a pane, `rex-docx render report.tsx` writes the `.docx` once and prints its path.
@@ -128,7 +135,9 @@ From "resume.docx" </path/to/resume.tsx> at 0.2.1:
 > the selected text
 ```
 
-followed by whatever they type. For a document started with `new`, the name in quotes is the `.tsx`.
+followed by whatever they type. The path in angle brackets is the `.tsx` to edit, in the document's
+workspace for one rex-docx converted or started. For a document started with `new`, the name in quotes
+is the `.tsx`.
 Without a selection, only the header arrives, and the message is about the document as a whole.
 
 `0.2.1` is the tree path of the block the selection starts in (a paragraph, table, row or cell). It

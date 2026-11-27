@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,10 +24,16 @@ export function tempCopy(fixture: string): string {
 
 export type CliResult = { readonly code: number; readonly stdout: string; readonly stderr: string };
 
+/** This process's environment with `env` laid over it, and rex-docx's state, its workspaces among it,
+ *  in a fresh temp directory unless `env` names one, so a test never writes to the user's. */
+function cliEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return { ...process.env, XDG_STATE_HOME: tempDirectory(), ...env };
+}
+
 /** Runs the CLI in `cwd`, with `env` laid over this process's environment. */
 export async function rexDocx(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv = {}): Promise<CliResult> {
   try {
-    const { stdout, stderr } = await promisify(execFile)(BIN, [...args], { cwd, env: { ...process.env, ...env } });
+    const { stdout, stderr } = await promisify(execFile)(BIN, [...args], { cwd, env: cliEnvironment(env) });
     return { code: 0, stdout, stderr };
   } catch (error) {
     if (!isExecError(error)) throw error;
@@ -43,8 +49,8 @@ export type Served = {
 };
 
 /** Starts `rex-docx serve` and resolves with the URL it prints as its first line. */
-export async function serveDocument(args: readonly string[], cwd: string): Promise<Served> {
-  const child = spawn(BIN, ["serve", ...args], { cwd });
+export async function serveDocument(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv = {}): Promise<Served> {
+  const child = spawn(BIN, ["serve", ...args], { cwd, env: cliEnvironment(env) });
   let stdout = "";
   let stderr = "";
   child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
@@ -72,6 +78,13 @@ export function treeText(node: DocumentNode | Node | string): string {
 export function countKind(node: DocumentNode | Node | string, kind: string): number {
   if (typeof node === "string") return 0;
   return (node.type === kind ? 1 : 0) + node.children.reduce((sum, child) => sum + countKind(child, kind), 0);
+}
+
+/** The workspaces rex-docx keeps under the state directory `state` (its `XDG_STATE_HOME`), as real paths. */
+export function workspaces(state: string): string[] {
+  const documents = join(state, "rex-docx", "documents");
+  if (!existsSync(documents)) return [];
+  return readdirSync(documents).map((name) => realpathSync(join(documents, name)));
 }
 
 export function readDocument(path: string): DocumentNode {

@@ -1,7 +1,7 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "bun:test";
-import { readDocument, rexDocx, tempDirectory, treeText } from "./support/files.ts";
+import { readDocument, rexDocx, tempDirectory, treeText, workspaces } from "./support/files.ts";
 
 describe("rex-docx new", () => {
   it("lists the templates", async () => {
@@ -15,34 +15,50 @@ describe("rex-docx new", () => {
     ["invoice", "INVOICE"],
     ["letter", "Kind regards,"],
     ["resume", "EXPERIENCE"],
-  ])("starts a %s in the current directory that renders", async (template, text) => {
+  ])("starts a %s in a workspace of its own that renders there, writing nothing in the current directory", async (template, text) => {
     const directory = tempDirectory();
+    const state = tempDirectory();
 
-    const created = await rexDocx(["new", template], directory);
-    const rendered = await rexDocx(["render", `${template}.tsx`], directory);
+    const created = await rexDocx(["new", template], directory, { XDG_STATE_HOME: state });
+    const tsx = created.stdout.trimEnd();
+    const rendered = await rexDocx(["render", tsx], directory);
 
-    expect(created).toEqual({ code: 0, stdout: `${template}.tsx\n`, stderr: "" });
-    expect(rendered).toEqual({ code: 0, stdout: `${template}.docx\n`, stderr: "" });
-    expect(treeText(readDocument(join(directory, `${template}.docx`)))).toContain(text);
+    expect(created).toMatchObject({ code: 0, stderr: "" });
+    expect(workspaces(state)).toEqual([dirname(tsx)]);
+    expect(basename(tsx)).toBe(`${template}.tsx`);
+    expect(rendered).toEqual({ code: 0, stdout: `${join(dirname(tsx), `${template}.docx`)}\n`, stderr: "" });
+    expect(treeText(readDocument(join(dirname(tsx), `${template}.docx`)))).toContain(text);
+    expect(readdirSync(directory)).toEqual([]);
   });
 
-  it("names the document FILE, adding .tsx when FILE has no extension", async () => {
-    const directory = tempDirectory();
+  it("names the document NAME, dropping a .tsx ending", async () => {
+    const named = await rexDocx(["new", "invoice", "acme-march"], tempDirectory());
+    const withEnding = await rexDocx(["new", "invoice", "acme-april.tsx"], tempDirectory());
 
-    const result = await rexDocx(["new", "invoice", "acme-march"], directory);
-
-    expect(result.stdout).toBe("acme-march.tsx\n");
-    expect(existsSync(join(directory, "acme-march.tsx"))).toBe(true);
+    expect(basename(named.stdout.trimEnd())).toBe("acme-march.tsx");
+    expect(basename(withEnding.stdout.trimEnd())).toBe("acme-april.tsx");
+    expect(existsSync(named.stdout.trimEnd())).toBe(true);
   });
 
-  it("exits 1 and leaves the file alone when FILE already exists", async () => {
-    const directory = tempDirectory();
-    writeFileSync(join(directory, "letter.tsx"), "work in progress");
+  it("makes a new workspace each time, so two letters never share one", async () => {
+    const env = { XDG_STATE_HOME: tempDirectory() };
+    const first = (await rexDocx(["new", "letter"], tempDirectory(), env)).stdout.trimEnd();
+    writeFileSync(first, "work in progress");
 
-    const result = await rexDocx(["new", "letter"], directory);
+    const second = (await rexDocx(["new", "letter"], tempDirectory(), env)).stdout.trimEnd();
 
-    expect(result).toEqual({ code: 1, stdout: "", stderr: "rex-docx: letter.tsx already exists\n" });
-    expect(readFileSync(join(directory, "letter.tsx"), "utf8")).toBe("work in progress");
+    expect(second).not.toBe(first);
+    expect(workspaces(env.XDG_STATE_HOME).sort()).toEqual([dirname(first), dirname(second)].sort());
+    expect(readFileSync(first, "utf8")).toBe("work in progress");
+  });
+
+  it("exits 1 when NAME is a path rather than a name", async () => {
+    const state = tempDirectory();
+
+    const result = await rexDocx(["new", "letter", "letters/acme"], tempDirectory(), { XDG_STATE_HOME: state });
+
+    expect(result).toEqual({ code: 1, stdout: "", stderr: 'rex-docx: "letters/acme" cannot name a document: give a name, not a path\n' });
+    expect(workspaces(state)).toEqual([]);
   });
 
   it("exits 1 naming the templates when there is no such template", async () => {
