@@ -3,6 +3,10 @@
  *
  * A C1 control such as U+009B (CSI) can end a terminal paste as ESC [ does, so document text is
  * stripped of control characters before it is pasted into an agent's prompt.
+ *
+ * While the pane is off screen its window is hidden and the page's viewport is 0×0, so the error bar,
+ * whose height is capped at 40vh, has no room, and WebKit gives it no `innerText`. Its text is read as
+ * `textContent`, which does not depend on layout.
  */
 
 import { basename } from "node:path";
@@ -33,7 +37,7 @@ export type PageView = { readonly error: string | null; readonly pages: readonly
 export type SelectedText = { readonly text: string; readonly path: string | null };
 
 const PAGE_VIEW = `({
-  error: document.querySelector("[role=alert]")?.innerText ?? null,
+  error: document.querySelector("[role=alert]")?.textContent ?? null,
   pages: Array.from(document.querySelectorAll("[data-docx-page]"), (page) => ({
     label: page.getAttribute("data-docx-page"),
     text: page.innerText,
